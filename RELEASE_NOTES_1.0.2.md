@@ -9,7 +9,7 @@ Aktualizace přináší oficiální **Material 3 Expressive**, opravené dynamic
 ## Novinky
 
 - **Material 3 Expressive:** aplikace používá `androidx.compose.material3:material3:1.5.0`, `MaterialExpressiveTheme` a `MotionScheme.expressive()`. Karty, tlačítka a spodní lišty mají expresivnější tvary i pohyb.
-- **Dynamické barvy Material You:** na Androidu 12+ se barvy skutečně načítají z tapety. Na starších verzích se použije čistá výchozí M3 paleta. Vlastní akcent lze zvolit až po vypnutí dynamických barev, takže se už nemíchá tapeta s ručně zvolenou barvou.
+- **Dynamické barvy Material You:** na Androidu 12+ se barvy skutečně načítají z tapety. Na starších verzích se použije modrozelená Material 3 paleta. Vlastní akcent lze zvolit až po vypnutí dynamických barev, takže se už nemíchá tapeta s ručně zvolenou barvou.
 - **Stavový a navigační pruh:** ikony v systémových pruzích sledují světlý nebo tmavý režim aplikace.
 - **Tonální plochy místo rámečků:** `OutlinedCard` a `BorderStroke` jsou pryč. Sekce používají `surfaceContainer*`, karty mají 24–28dp zaoblení a jemné animace velikosti.
 - **ExtendedFAB:** na Rozvrhu přidává hodinu nebo předmět, na Písemkách přidává písemku. Při scrollování se plynule sbalí na ikonu.

@@ -53,7 +53,7 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 
 ### Vzhled a data
 - Material 3 Expressive s oficiálními komponentami, expresivním pohybem a tonálními plochami bez zbytečných rámečků.
-- Dynamické barvy Material You na Androidu 12+ jsou výchozí a skutečně se načítají z tapety. Na starších verzích se použije čistá výchozí M3 paleta; vlastní akcent lze zvolit po vypnutí dynamických barev.
+- Dynamické barvy Material You na Androidu 12+ jsou výchozí a skutečně se načítají z tapety. Na starších verzích se použije modrozelená Material 3 paleta; vlastní akcent lze zvolit po vypnutí dynamických barev.
 - Volba režimu motivu (Systém / Světlý / Tmavý) a akcentové barvy.
 - Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
 - Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
