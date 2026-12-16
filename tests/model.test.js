@@ -29,10 +29,22 @@ test('výsledný rozvrh skládá suplování, volno a volitelnou hodinu', () => 
   assert.equal(getScheduleForDate(state, '2026-03-02').lessons.length, 0);
 });
 
+test('odpadlá hodina zůstává viditelná, ale písemka se na ni nenaváže', () => {
+  const state = createDemoState();
+  const date = '2026-03-02';
+  const lesson = state.schedule.find((item) => item.weekday === 1);
+  state.exceptions.push({ date, lessons: [{ sourceId: lesson.id, dropped: true }] });
+  state.exams.push({ id: 'test-1', subjectId: lesson.subjectId, date, title: 'Kontrola', lessonId: lesson.id });
+  assert.equal(getScheduleForDate(state, date).lessons.find((item) => item.sourceId === lesson.id).dropped, true);
+  assert.equal(attachExams(state, date).find((exam) => exam.id === 'test-1').lesson, null);
+});
+
 test('písemky se připojí k hodině stejného předmětu a záloha se ověří', () => {
   const state = createDemoState();
   const { date } = state.exams[0];
   assert.ok(attachExams(state, date)[0].lesson);
   assert.equal(isValidBackup(state), true);
   assert.equal(isValidBackup({ subjects: [] }), false);
+  assert.equal(isValidBackup({ ...state, settings: 'neplatné' }), false);
+  assert.equal(isValidBackup({ ...state, exams: [{ ...state.exams[0], date: '2026-99-99' }] }), false);
 });

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f2fa">
+    <meta name="description" content="Tvůj přehledný offline rozvrh, známky a písemky.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./src/style.css">
+    <title>Školníček · tvůj školní přehled</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Školníček – úvod">
+          <span class="brand-icon" aria-hidden="true">Š</span>
+          <span><strong>Školníček</strong><small>Tvůj školní přehled</small></span>
+        </a>
+        <button class="today-shortcut" id="today-shortcut" type="button">Dnes</button>
+      </header>
+      <main id="app-main" tabindex="-1"></main>
+      <nav class="bottom-nav" aria-label="Hlavní navigace">
+        <button class="nav-item active" data-screen="schedule" type="button"><span>▦</span><small>Rozvrh</small></button>
+        <button class="nav-item" data-screen="exams" type="button"><span>✎</span><small>Písemky</small></button>
+        <button class="nav-item" data-screen="grades" type="button"><span>◉</span><small>Známky</small></button>
+        <button class="nav-item" data-screen="settings" type="button"><span>⚙</span><small>Nastavení</small></button>
+      </nav>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <form id="dialog-form" method="dialog">
+        <div class="dialog-content" id="dialog-content"></div>
+      </form>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
