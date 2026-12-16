@@ -2,6 +2,10 @@
 
 První nativní vydání aplikace pro Android. Webový prototyp zůstává v `legacy-web/`, ale běžná aplikace je nyní Kotlin + Jetpack Compose + Material 3, offline-first a bez internetového oprávnění.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/feature-graphic.png" alt="Školníček – rozvrh, známky a písemky" width="100%">
+</p>
+
 ## Novinky
 
 - **Nativní Android:** Jetpack Compose, Material 3, dynamické barvy Material You na Androidu 12+ a volba světlého, tmavého nebo systémového režimu.
@@ -18,13 +22,14 @@ První nativní vydání aplikace pro Android. Webový prototyp zůstává v `le
 
 ## Obrazovky
 
-| Rozvrh | Písemky |
-| --- | --- |
-| ![Rozvrh](https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/01-rozvrh.png) | ![Písemky](https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/02-pisemky.png) |
-
-| Známky | Nastavení |
-| --- | --- |
-| ![Známky](https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/03-znamky.png) | ![Nastavení](https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/04-nastaveni.png) |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/01-rozvrh.png" width="45%" alt="Rozvrh">
+  <img src="https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/02-pisemky.png" width="45%" alt="Písemky">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/03-znamky.png" width="45%" alt="Známky">
+  <img src="https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/v1.0.0/assets/screenshots/04-nastaveni.png" width="45%" alt="Nastavení">
+</p>
 
 ## Technické údaje
 
