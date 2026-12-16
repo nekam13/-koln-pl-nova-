@@ -57,6 +57,10 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
 - Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
 - Tlačítko **Smazat vše** provede úplný reset.
+- **Pololetí:** přepínání 1. a 2. pololetí s nastavitelným datem přelomu. Známky a písemky aktuálního pololetí se archivují, nové pololetí začíná s čistým průměrem. Rozvrh, suplování, prázdniny a zvonění zůstávají.
+- **Nový školní rok:** archivuje staré známky a písemky a umožní přenést předměty, zvonění i výchozí rozvrh, nebo začít čistě.
+- **Import rozvrhu z JSON:** sloučí předměty a hodiny z existující zálohy, ale známky, písemky a aktuální pololetí nechá být.
+- **Nultá hodina H0:** je dostupná ve zvonění, ve výchozím rozvrhu i v úpravách hodin a používá stejný čas jako H0 ve zvonění.
 
 ## Obrazovky
 
@@ -117,7 +121,7 @@ Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `k
 
 ## Testy
 
-- 60 JVM testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 74 JVM testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek na hodiny a chování při volnu.
 
 ## Orion Store
@@ -128,7 +132,7 @@ Aplikace je připravená k zařazení do [Orion Store](https://github.com/Rookie
 - [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
 - `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
 
-Release musí mít tag `v1.0.0` a asset `skolnicek-1.0.0.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
+Release musí mít tag `v1.0.1` a asset `skolnicek-1.0.1.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
 
 ## Omezení
 

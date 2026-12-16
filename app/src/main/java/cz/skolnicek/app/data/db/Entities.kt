@@ -67,6 +67,7 @@ data class GradeEntity(
     val weight: Int,
     val star: Boolean,
     val date: String,
+    val periodId: String,
 )
 
 @Entity(tableName = "exams")
@@ -78,6 +79,7 @@ data class ExamEntity(
     val date: String,
     val lessonId: String?,
     val gradeId: String?,
+    val periodId: String,
 )
 
 @Entity(tableName = "bells")
@@ -92,6 +94,9 @@ data class MetaEntity(
     @PrimaryKey val id: Int = 1,
     val version: Int,
     val schoolYearEnd: String,
+    val schoolYear: String,
+    val semester: Int,
+    val semesterBreak: String,
     val notifEnabled: Boolean,
     val lessonLead: Int,
     val reminderHour: Int,

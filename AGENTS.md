@@ -22,6 +22,9 @@ Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokáln
 - Barva předmětu je hash názvu, ne náhodná.
 - Vzorová data jsou označená v tabulce `demo_markers`. `clearDemoData()` smaže jen označené položky a ponechá uživatelská data. Zvonění se do markerů počítá, ale `demoPresent` se podle něj nevyhodnocuje.
 - Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`.
+- Známky a písemky nesou `periodId` (`2025/2026-1`). Obrazovky a průměry používají `currentGrades` / `currentExams`; starší pololetí zůstávají v `grades` / `exams` jako archiv.
+- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 2 s migrací 1→2, která přidává `periodId` a pole školního roku; staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
+- Nový školní rok archivuje známky a písemky. Předměty, na které archiv odkazuje, zůstávají i při volbě „nepřenášet předměty“.
 - Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
 - Notifikace se plánují přes WorkManager; plánovač nesmí shodit aplikaci, když WorkManager není inicializovaný.
 
@@ -38,7 +41,7 @@ Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokáln
 
 ## Release a Orion Store
 
-- Release tag `v1.0.0`, asset `skolnicek-1.0.0.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Release tag `v1.0.1`, asset `skolnicek-1.0.1.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
 - APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

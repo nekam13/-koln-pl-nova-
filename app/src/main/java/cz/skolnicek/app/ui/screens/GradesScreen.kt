@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.Grade
 import cz.skolnicek.app.data.model.Grades
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
@@ -53,7 +54,8 @@ import cz.skolnicek.app.util.Czech
 @Composable
 fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
     val state = ui.state
-    val overall = remember(state.grades) { Grades.weightedAverage(state.grades) }
+    val currentGrades = state.currentGrades
+    val overall = remember(currentGrades) { Grades.weightedAverage(currentGrades) }
 
     var gradeOpen by remember { mutableStateOf(false) }
     var gradeSubject by remember { mutableStateOf<String?>(null) }
@@ -71,7 +73,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
             PageHeader(
                 title = "Známky",
                 eyebrow = "Malé kroky, velký přehled",
-                subtitle = "Vážené průměry se počítají automaticky.",
+                subtitle = "${SchoolPeriods.label(state.settings)} · vážené průměry se počítají automaticky.",
                 actions = {
                     OutlinedButton(onClick = {
                         subjectBeingEdited = null
@@ -121,6 +123,14 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (currentGrades.isEmpty() && state.grades.isNotEmpty()) {
+                    Text(
+                        "V tomto pololetí zatím nejsou známky. Starší pololetí zůstávají v archivu v Nastavení.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
         }
         item {
@@ -157,7 +167,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
             }
         } else {
             items(state.subjects, key = { it.id }) { subject ->
-                val grades = state.grades.filter { it.subjectId == subject.id }
+                val grades = currentGrades.filter { it.subjectId == subject.id }
                     .sortedByDescending { it.date }
                 SubjectGradesCard(
                     subject = subject,

@@ -4,10 +4,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.skolnicek.app.data.db.AppDatabase
+import cz.skolnicek.app.data.model.AppSettings
+import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Grade
+import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.data.repo.AppRepository
 import kotlinx.coroutines.runBlocking
@@ -83,7 +87,7 @@ class AppRepositoryTest {
         assertTrue(state.grades.isEmpty())
         assertTrue(state.exams.isEmpty())
         assertTrue(state.exceptions.isEmpty())
-        assertEquals(9, state.settings.bells.size)
+        assertEquals(10, state.settings.bells.size)
     }
 
     @Test
@@ -94,7 +98,7 @@ class AppRepositoryTest {
         val state = repository.state.value
         assertTrue(state.isEmpty)
         assertFalse(repository.demoPresent.value)
-        assertEquals(9, state.settings.bells.size)
+        assertEquals(10, state.settings.bells.size)
         assertNotNull(ScheduleEngine.parseDate(state.settings.schoolYearEnd))
     }
 
@@ -187,6 +191,102 @@ class AppRepositoryTest {
 
         repository.importState(DemoData.create(LocalDate.of(2026, 3, 2)))
         assertEquals(6, repository.state.value.subjects.size)
+    }
+
+    @Test
+    fun `switching semester archives grades and keeps the schedule`() = runBlocking {
+        repository.load()
+        val before = repository.state.value
+        val target = if (before.settings.semester == 1) 2 else 1
+        repository.switchSemester(target)
+
+        val after = repository.state.value
+        assertEquals(target, after.settings.semester)
+        assertEquals(before.schedule, after.schedule)
+        assertEquals(before.exceptions, after.exceptions)
+        assertEquals(before.holidays, after.holidays)
+        assertEquals(before.settings.bells, after.settings.bells)
+        assertTrue(after.currentGrades.isEmpty())
+        assertEquals(before.currentGrades.size, after.grades.count { it.periodId == before.periodId })
+    }
+
+    @Test
+    fun `new school year archives grades and carries selected data`() = runBlocking {
+        repository.load()
+        val before = repository.state.value
+        repository.startNewSchoolYear(carrySubjects = true, carryBells = true, carrySchedule = true)
+
+        val after = repository.state.value
+        assertEquals(before.subjects, after.subjects)
+        assertEquals(before.schedule, after.schedule)
+        assertEquals(before.settings.bells, after.settings.bells)
+        val expectedEnd = SchoolPeriods.nextSchoolYearEnd(before.settings.schoolYearEnd)
+        assertEquals(expectedEnd, after.settings.schoolYearEnd)
+        assertEquals(SchoolPeriods.schoolYearFor(expectedEnd), after.settings.schoolYear)
+        assertEquals(1, after.settings.semester)
+        assertTrue(after.currentGrades.isEmpty())
+        assertEquals(before.currentGrades.size, after.grades.count { it.periodId == before.periodId })
+        assertTrue(after.holidays.isEmpty())
+        assertTrue(after.exceptions.isEmpty())
+    }
+
+    @Test
+    fun `new school year can clear the schedule and keep archived subjects`() = runBlocking {
+        repository.load()
+        repository.startNewSchoolYear(carrySubjects = false, carryBells = true, carrySchedule = true)
+        val state = repository.state.value
+        assertTrue(state.schedule.isEmpty())
+        assertTrue(state.subjects.isNotEmpty())
+        assertTrue(state.subjects.all { subject -> state.grades.any { it.subjectId == subject.id } })
+        assertTrue(state.currentGrades.isEmpty())
+        assertEquals(10, state.settings.bells.size)
+    }
+
+    @Test
+    fun `schedule import keeps grades and replaces imported weekdays`() = runBlocking {
+        repository.load()
+        val before = repository.state.value
+        val imported = DemoData.create(LocalDate.of(2026, 3, 2)).copy(
+            subjects = listOf(Subject("bio", "Biologie", "BIO")),
+            schedule = listOf(
+                Lesson("bio-1", 1, 0, "bio", "Učitel", "1", "07:00", "07:45"),
+            ),
+            exceptions = emptyList(),
+            holidays = emptyList(),
+            settings = AppSettings(bells = listOf(Bell(0, "06:45", "07:30"))),
+        )
+        repository.importSchedule(imported)
+
+        val after = repository.state.value
+        assertEquals(before.currentGrades, after.currentGrades)
+        assertEquals(before.currentExams, after.currentExams)
+        assertEquals(before.periodId, after.periodId)
+        assertTrue(after.subjects.any { it.id == "bio" })
+        assertTrue(after.schedule.any { it.id == "bio-1" })
+        assertTrue(after.schedule.none { it.weekday == 1 && it.id != "bio-1" })
+        assertEquals("06:45", after.settings.bells.first { it.slot == 0 }.start)
+    }
+
+    @Test
+    fun `zero period lesson persists across repository instances`() = runBlocking {
+        repository.load()
+        val monday = repository.state.value.schedule.filter { it.weekday == 1 }
+        repository.saveDefaultDay(
+            1,
+            monday + Lesson("h0", 1, 0, "mat", "Nováková", "204", "07:00", "07:45"),
+        )
+
+        val second = AppRepository(db)
+        second.load()
+        assertTrue(second.state.value.schedule.any { it.id == "h0" && it.slot == 0 })
+    }
+
+    @Test
+    fun `saved grade gets the current period`() = runBlocking {
+        repository.load()
+        val period = repository.state.value.periodId
+        repository.saveGrade(Grade("new-grade", "mat", "1", 2, false, "2026-03-02"))
+        assertEquals(period, repository.state.value.grades.first { it.id == "new-grade" }.periodId)
     }
 
     @Test

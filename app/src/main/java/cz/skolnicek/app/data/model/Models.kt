@@ -1,6 +1,7 @@
 package cz.skolnicek.app.data.model
 
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 /**
  * Doménový model. Názvy polí a struktura JSONu zůstávají shodné s webovým
@@ -61,6 +62,7 @@ data class Grade(
     val weight: Int,
     val star: Boolean = false,
     val date: String = "",
+    val periodId: String = "",
 )
 
 @Serializable
@@ -72,6 +74,7 @@ data class Exam(
     val date: String,
     val lessonId: String? = null,
     val gradeId: String? = null,
+    val periodId: String = "",
 )
 
 @Serializable
@@ -91,6 +94,9 @@ data class NotificationSettings(
 @Serializable
 data class AppSettings(
     val schoolYearEnd: String = "",
+    val schoolYear: String = "",
+    val semester: Int = 1,
+    val semesterBreak: String = "",
     val bells: List<Bell> = emptyList(),
     val notifications: NotificationSettings = NotificationSettings(),
 )
@@ -111,6 +117,33 @@ data class AppState(
     val isEmpty: Boolean
         get() = subjects.isEmpty() && schedule.isEmpty() && grades.isEmpty() &&
             exams.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
+
+    /** Identifikátor aktuálního pololetí, např. `2025/2026-1`. */
+    val periodId: String
+        get() = SchoolPeriods.periodId(settings)
+
+    /** Známky aktuálního pololetí. Starší pololetí zůstávají v [grades] jako archiv. */
+    val currentGrades: List<Grade>
+        get() = grades.filter { it.periodId.isBlank() || it.periodId == periodId }
+
+    /** Písemky aktuálního pololetí. */
+    val currentExams: List<Exam>
+        get() = exams.filter { it.periodId.isBlank() || it.periodId == periodId }
+
+    /**
+     * Doplnění chybějících údajů o školním roce a přiřazení starých záznamů
+     * (bez `periodId`) aktuálnímu pololetí. Díky tomu jde bezpečně načíst
+     * zálohu z verze 1.0.0 i data po migraci Room databáze.
+     */
+    fun normalized(today: LocalDate = LocalDate.now()): AppState {
+        val normalizedSettings = SchoolPeriods.normalize(settings, today)
+        val currentId = SchoolPeriods.periodId(normalizedSettings)
+        return copy(
+            settings = normalizedSettings,
+            grades = grades.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
+            exams = exams.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
+        )
+    }
 
     fun subject(subjectId: String): Subject =
         subjects.firstOrNull { it.id == subjectId }

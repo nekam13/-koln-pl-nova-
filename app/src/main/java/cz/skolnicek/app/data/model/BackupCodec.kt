@@ -48,7 +48,7 @@ object BackupCodec {
         val subjectIds = state.subjects.map { it.id }.toSet()
         if (state.schedule.any { it.id.isBlank() }) errors += "Hodina v rozvrhu nemá ID."
         if (state.schedule.any { it.weekday !in 1..5 }) errors += "Výchozí rozvrh obsahuje neplatný den."
-        if (state.schedule.any { it.slot !in 1..9 }) errors += "Výchozí rozvrh obsahuje neplatnou hodinu."
+        if (state.schedule.any { it.slot !in 0..9 }) errors += "Výchozí rozvrh obsahuje neplatnou hodinu."
         if (state.schedule.any { it.subjectId !in subjectIds }) errors += "Hodina odkazuje na neexistující předmět."
         if (state.schedule.any { !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
             errors += "Hodina v rozvrhu má neplatný čas."
@@ -65,6 +65,13 @@ object BackupCodec {
         if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
             errors += "Zvonění obsahuje neplatný čas."
         }
+        if (state.settings.semester !in 1..2) errors += "Pololetí musí být 1 nebo 2."
+        if (state.settings.schoolYear.isNotBlank() && !Regex("^\\d{4}/\\d{4}$").matches(state.settings.schoolYear)) {
+            errors += "Školní rok musí mít tvar 2025/2026."
+        }
+        if (state.settings.semesterBreak.isNotBlank() && !isIsoDate(state.settings.semesterBreak)) {
+            errors += "Konec 1. pololetí není platné datum."
+        }
         val notifications = state.settings.notifications
         if (notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
         if (notifications.testReminderHour !in 0..23) errors += "Hodina upozornění musí být 0 až 23."
@@ -78,7 +85,7 @@ object BackupCodec {
                 if (!change.extra && change.sourceId.isNullOrBlank()) errors += "Změna hodiny nemá vazbu na rozvrh."
                 if (change.start != null && !isTime(change.start)) errors += "Změna hodiny má neplatný začátek."
                 if (change.end != null && !isTime(change.end)) errors += "Změna hodiny má neplatný konec."
-                if (change.slot != null && change.slot !in 1..9) errors += "Změna hodiny má neplatnou hodinu."
+                if (change.slot != null && change.slot !in 0..9) errors += "Změna hodiny má neplatnou hodinu."
                 if (change.subjectId != null && change.subjectId !in subjectIds) {
                     errors += "Změna hodiny odkazuje na neexistující předmět."
                 }
@@ -90,6 +97,58 @@ object BackupCodec {
         if (!isIsoDate(state.settings.schoolYearEnd)) errors += "Konec školního roku není platné datum."
         if (state.settings.notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
         if (state.settings.notifications.testReminderHour !in 0..23) errors += "Hodina připomínky písemky musí být 0 až 23."
+        return errors
+    }
+
+    /** Validace souboru, který má obnovit jen rozvrh; známky a písemky se ignorují. */
+    fun validateSchedule(text: String): BackupValidation {
+        val state = try {
+            decode(text)
+        } catch (_: Exception) {
+            return BackupValidation.Invalid(listOf("Soubor není platný JSON ve formátu Školníčku."))
+        }
+        val errors = validateScheduleState(state)
+        return if (errors.isEmpty()) BackupValidation.Valid(state) else BackupValidation.Invalid(errors)
+    }
+
+    fun validateScheduleState(state: AppState): List<String> {
+        val errors = mutableListOf<String>()
+        if (state.version != 1) errors += "Nepodporovaná verze dat (${state.version})."
+        if (state.subjects.isEmpty()) errors += "Soubor neobsahuje žádné předměty."
+        if (state.schedule.isEmpty()) errors += "Soubor neobsahuje žádné hodiny rozvrhu."
+        if (state.subjects.any { it.id.isBlank() || it.name.isBlank() || it.abbr.isBlank() }) {
+            errors += "Předmět musí mít ID, název i zkratku."
+        }
+        if (state.subjects.map { it.id }.toSet().size != state.subjects.size) {
+            errors += "Některé předměty mají stejné ID."
+        }
+        val subjectIds = state.subjects.map { it.id }.toSet()
+        if (state.schedule.any { it.id.isBlank() }) errors += "Hodina v rozvrhu nemá ID."
+        if (state.schedule.any { it.weekday !in 1..5 }) errors += "Výchozí rozvrh obsahuje neplatný den."
+        if (state.schedule.any { it.slot !in 0..9 }) errors += "Výchozí rozvrh obsahuje neplatnou hodinu."
+        if (state.schedule.any { it.subjectId !in subjectIds }) errors += "Hodina odkazuje na neexistující předmět."
+        if (state.schedule.any { !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
+            errors += "Hodina v rozvrhu má neplatný čas."
+        }
+        state.exceptions.forEach { exception ->
+            if (!isIsoDate(exception.date)) errors += "Suplování má neplatné datum."
+            exception.lessons.forEach { change ->
+                if (change.extra && change.id.isNullOrBlank()) errors += "Mimořádná hodina nemá ID."
+                if (!change.extra && change.sourceId.isNullOrBlank()) errors += "Změna hodiny nemá vazbu na rozvrh."
+                if (change.start != null && !isTime(change.start)) errors += "Změna hodiny má neplatný začátek."
+                if (change.end != null && !isTime(change.end)) errors += "Změna hodiny má neplatný konec."
+                if (change.slot != null && change.slot !in 0..9) errors += "Změna hodiny má neplatnou hodinu."
+                if (change.subjectId != null && change.subjectId !in subjectIds) {
+                    errors += "Změna hodiny odkazuje na neexistující předmět."
+                }
+            }
+        }
+        if (state.holidays.any { it.name.isBlank() || !isIsoDate(it.from) || !isIsoDate(it.to) || it.from > it.to }) {
+            errors += "Volno má neplatné datum nebo název."
+        }
+        if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
+            errors += "Zvonění má neplatný čas."
+        }
         return errors
     }
 

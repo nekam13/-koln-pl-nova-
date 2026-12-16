@@ -38,8 +38,8 @@ import cz.skolnicek.app.util.Czech
 @Composable
 fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     val state = ui.state
-    val active = remember(state.exams) { state.exams.filter { it.gradeId == null }.sortedBy { it.date } }
-    val done = remember(state.exams) { state.exams.filter { it.gradeId != null }.sortedByDescending { it.date } }
+    val active = remember(state.currentExams) { state.currentExams.filter { it.gradeId == null }.sortedBy { it.date } }
+    val done = remember(state.currentExams) { state.currentExams.filter { it.gradeId != null }.sortedByDescending { it.date } }
 
     var examOpen by remember { mutableStateOf(false) }
     var examBeingEdited by remember { mutableStateOf<Exam?>(null) }

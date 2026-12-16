@@ -97,9 +97,10 @@ fun LessonCard(
                         Tag("dvojhodinovka", container = MaterialTheme.colorScheme.secondaryContainer)
                     }
                 }
+                val slotText = if (lesson.slot == 0) "H0" else "H${lesson.slot}"
                 Text(
                     text = "${lesson.teacher.ifBlank { "Učitel není zadán" }} · " +
-                        if (group.combined) "Hodiny ${lesson.slot}–${group.secondSlot}" else "Hodina ${lesson.slot}",
+                        if (group.combined) "$slotText–H${group.secondSlot}" else slotText,
                     style = MaterialTheme.typography.bodySmall,
                     color = content.copy(alpha = 0.85f),
                 )

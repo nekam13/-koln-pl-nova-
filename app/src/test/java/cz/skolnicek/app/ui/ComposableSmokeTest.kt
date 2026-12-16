@@ -45,7 +45,7 @@ class ComposableSmokeTest {
             }
         }
         compose.onNodeWithText("Matematika").assertIsDisplayed()
-        compose.onNodeWithText("Nováková · Hodiny 1–2").assertIsDisplayed()
+        compose.onNodeWithText("Nováková · H1–H2").assertIsDisplayed()
         compose.onNodeWithText("dvojhodinovka").assertIsDisplayed()
     }
 

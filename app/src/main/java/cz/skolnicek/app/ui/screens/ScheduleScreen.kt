@@ -64,8 +64,8 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
         if (showingNormal) ScheduleEngine.baseLessons(state, date.dayOfWeek.value) else day.lessons
     }
     val groups = remember(lessons) { ScheduleEngine.groupLessons(lessons) }
-    val examsToday = remember(state.exams, date) {
-        state.exams.filter { it.date == date.toString() && it.gradeId == null }
+    val examsToday = remember(state.currentExams, date) {
+        state.currentExams.filter { it.date == date.toString() && it.gradeId == null }
     }
     val attached = remember(state, date) { ScheduleEngine.attachExams(state, date) }
     val dragState = remember { DragDropState() }

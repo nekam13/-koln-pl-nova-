@@ -20,8 +20,12 @@ class DemoDataTest {
         assertEquals(24, state.schedule.size)
         assertEquals(4, state.grades.size)
         assertEquals(1, state.exams.size)
-        assertEquals(9, state.settings.bells.size)
+        assertEquals(10, state.settings.bells.size)
         assertEquals("2026-06-30", state.settings.schoolYearEnd)
+        assertEquals("2025/2026", state.settings.schoolYear)
+        assertEquals("2026-01-31", state.settings.semesterBreak)
+        assertEquals(2, state.settings.semester)
+        assertEquals(state.periodId, state.grades.first().periodId)
     }
 
     @Test
@@ -70,7 +74,9 @@ class DemoDataTest {
     fun `empty state has bells and a school year end`() {
         val empty = DemoData.emptyState(monday)
         assertTrue(empty.isEmpty)
-        assertEquals(9, empty.settings.bells.size)
+        assertEquals(10, empty.settings.bells.size)
         assertEquals("2026-06-30", empty.settings.schoolYearEnd)
+        assertEquals("2025/2026", empty.settings.schoolYear)
+        assertEquals("2026-01-31", empty.settings.semesterBreak)
     }
 }

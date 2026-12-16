@@ -24,6 +24,7 @@ import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +82,7 @@ class AppRepository(private val db: AppDatabase) {
 
     suspend fun update(transform: (AppState) -> AppState): AppState? {
         val saved = mutex.withLock {
-            val current = _state.value
+            val current = _state.value.normalized()
             val next = transform(current)
             if (next == current) return null
             val stamped = next.copy(
@@ -102,9 +103,10 @@ class AppRepository(private val db: AppDatabase) {
     /** Používá synchronizace: převezme stav ze souboru bez změny časového razítka. */
     suspend fun replaceFromRemote(remote: AppState) {
         mutex.withLock {
-            val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(remote)
-            persist(remote, markers)
-            _state.value = remote
+            val normalized = remote.normalized()
+            val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(normalized)
+            persist(normalized, markers)
+            _state.value = normalized
             _demoPresent.value = hasDemoItems(markers)
             initialized = true
         }
@@ -112,8 +114,8 @@ class AppRepository(private val db: AppDatabase) {
 
     suspend fun importState(imported: AppState) {
         val saved = mutex.withLock {
-            val current = _state.value
-            val stamped = imported.copy(
+            val current = _state.value.normalized()
+            val stamped = imported.normalized().copy(
                 updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
                 revision = current.revision + 1,
             )
@@ -206,7 +208,7 @@ class AppRepository(private val db: AppDatabase) {
     // ------------------------------------------------------------------ písemky
 
     suspend fun saveExam(exam: Exam) = update { state ->
-        val bound = bindExam(state, exam)
+        val bound = bindExam(state, exam.copy(periodId = exam.periodId.ifBlank { state.periodId }))
         val exams = if (state.exams.any { it.id == exam.id }) {
             state.exams.map { if (it.id == exam.id) bound else it }
         } else {
@@ -235,18 +237,20 @@ class AppRepository(private val db: AppDatabase) {
     }
 
     suspend fun finishExam(examId: String, grade: Grade) = update { state ->
+        val stamped = grade.copy(periodId = grade.periodId.ifBlank { state.periodId })
         state.copy(
-            grades = state.grades + grade,
-            exams = state.exams.map { if (it.id == examId) it.copy(gradeId = grade.id) else it },
+            grades = state.grades + stamped,
+            exams = state.exams.map { if (it.id == examId) it.copy(gradeId = stamped.id) else it },
         )
     }
 
     // ------------------------------------------------------------------ známky
 
     suspend fun saveGrade(grade: Grade) = update { state ->
-        val exists = state.grades.any { it.id == grade.id }
+        val stamped = grade.copy(periodId = grade.periodId.ifBlank { state.periodId })
+        val exists = state.grades.any { it.id == stamped.id }
         state.copy(
-            grades = if (exists) state.grades.map { if (it.id == grade.id) grade else it } else state.grades + grade,
+            grades = if (exists) state.grades.map { if (it.id == stamped.id) stamped else it } else state.grades + stamped,
         )
     }
 
@@ -270,8 +274,109 @@ class AppRepository(private val db: AppDatabase) {
 
     // ------------------------------------------------------------------ nastavení
 
-    suspend fun saveSchoolSettings(schoolYearEnd: String, bells: List<Bell>) = update { state ->
-        state.copy(settings = state.settings.copy(schoolYearEnd = schoolYearEnd, bells = bells))
+    suspend fun saveSchoolSettings(schoolYearEnd: String, semesterBreak: String, bells: List<Bell>) = update { state ->
+        val settings = SchoolPeriods.normalize(
+            state.settings.copy(
+                schoolYearEnd = schoolYearEnd,
+                semesterBreak = semesterBreak,
+                bells = bells,
+            ),
+        )
+        state.copy(settings = settings)
+    }
+
+    /**
+     * Přepne pololetí. Známky a písemky aktuálního pololetí zůstanou uložené
+     * pod svým `periodId`, takže se z nich stane archiv. Rozvrh, suplování,
+     * prázdniny ani zvonění se nemění.
+     */
+    suspend fun switchSemester(semester: Int): AppState? = update { state ->
+        val normalized = state.normalized()
+        val target = semester.coerceIn(1, 2)
+        if (normalized.settings.semester == target) {
+            normalized
+        } else {
+            normalized.copy(settings = normalized.settings.copy(semester = target))
+        }
+    }
+
+    /**
+     * Zahájí nový školní rok. Staré známky a písemky zůstanou v archivu,
+     * nové pololetí začíná prázdné. Volitelně přenese předměty, zvonění
+     * a výchozí rozvrh.
+     */
+    suspend fun startNewSchoolYear(
+        carrySubjects: Boolean,
+        carryBells: Boolean,
+        carrySchedule: Boolean,
+    ): AppState? = update { state ->
+        val current = state.normalized()
+        val nextEnd = SchoolPeriods.nextSchoolYearEnd(current.settings.schoolYearEnd)
+        val settings = SchoolPeriods.normalize(
+            current.settings.copy(
+                schoolYearEnd = nextEnd,
+                schoolYear = "",
+                semester = 1,
+                semesterBreak = "",
+                bells = if (carryBells) current.settings.bells else DemoData.defaultBells(),
+            ),
+        )
+        val archivedSubjectIds = current.grades.map { it.subjectId }.toSet() +
+            current.exams.map { it.subjectId }.toSet()
+        val subjects = if (carrySubjects) {
+            current.subjects
+        } else {
+            current.subjects.filter { it.id in archivedSubjectIds }
+        }
+        current.copy(
+            subjects = subjects,
+            schedule = if (carrySubjects && carrySchedule) current.schedule else emptyList(),
+            holidays = emptyList(),
+            exceptions = emptyList(),
+            settings = settings,
+        )
+    }
+
+    /**
+     * Sloučí rozvrh z JSONu do stávajících dat. Předměty a hodiny se doplní
+     * nebo nahradí, ale známky, písemky a nastavení aktuálního pololetí zůstanou.
+     * Prázdné části importu nic nesmažou.
+     */
+    suspend fun importSchedule(imported: AppState): AppState? = update { state ->
+        val incoming = imported.normalized()
+        val subjects = state.subjects.associateBy { it.id }.toMutableMap()
+        incoming.subjects.forEach { subjects[it.id] = it }
+
+        val importedWeekdays = incoming.schedule.map { it.weekday }.toSet()
+        val schedule = if (incoming.schedule.isEmpty()) {
+            state.schedule
+        } else {
+            state.schedule.filterNot { it.weekday in importedWeekdays } + incoming.schedule
+        }
+
+        val exceptions = if (incoming.exceptions.isEmpty()) {
+            state.exceptions
+        } else {
+            val merged = state.exceptions.associateBy { it.date }.toMutableMap()
+            incoming.exceptions.forEach { merged[it.date] = it }
+            merged.values.toList()
+        }
+
+        val holidays = if (incoming.holidays.isEmpty()) {
+            state.holidays
+        } else {
+            (state.holidays + incoming.holidays).distinctBy { Triple(it.name, it.from, it.to) }
+        }
+
+        state.copy(
+            subjects = subjects.values.toList(),
+            schedule = schedule,
+            exceptions = exceptions,
+            holidays = holidays,
+            settings = state.settings.copy(
+                bells = incoming.settings.bells.ifEmpty { state.settings.bells },
+            ),
+        )
     }
 
     suspend fun saveNotifications(settings: NotificationSettings) = update { state ->
@@ -429,10 +534,10 @@ class AppRepository(private val db: AppDatabase) {
             )
         }
         val grades = dao.grades().map {
-            Grade(it.id, it.subjectId, it.value, it.weight, it.star, it.date)
+            Grade(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId)
         }.sortedWith(compareByDescending<Grade> { it.date }.thenBy { it.id })
         val exams = dao.exams().map {
-            Exam(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId)
+            Exam(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
         }.sortedWith(compareBy<Exam> { it.date }.thenBy { it.title })
         return AppState(
             version = meta.version,
@@ -444,6 +549,9 @@ class AppRepository(private val db: AppDatabase) {
             exams = exams,
             settings = AppSettings(
                 schoolYearEnd = meta.schoolYearEnd,
+                schoolYear = meta.schoolYear,
+                semester = meta.semester,
+                semesterBreak = meta.semesterBreak,
                 bells = dao.bells().map { Bell(it.slot, it.start, it.end) },
                 notifications = NotificationSettings(
                     enabled = meta.notifEnabled,
@@ -453,7 +561,7 @@ class AppRepository(private val db: AppDatabase) {
             ),
             updatedAt = meta.updatedAt,
             revision = meta.revision,
-        )
+        ).normalized()
     }
 
     private suspend fun persist(state: AppState, markers: Set<String>) {
@@ -507,12 +615,12 @@ class AppRepository(private val db: AppDatabase) {
             )
             dao.insertGrades(
                 state.grades.map {
-                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date)
+                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId)
                 },
             )
             dao.insertExams(
                 state.exams.map {
-                    ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId)
+                    ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
                 },
             )
             dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
@@ -520,6 +628,9 @@ class AppRepository(private val db: AppDatabase) {
                 MetaEntity(
                     version = state.version,
                     schoolYearEnd = state.settings.schoolYearEnd,
+                    schoolYear = state.settings.schoolYear,
+                    semester = state.settings.semester,
+                    semesterBreak = state.settings.semesterBreak,
                     notifEnabled = state.settings.notifications.enabled,
                     lessonLead = state.settings.notifications.lessonLead,
                     reminderHour = state.settings.notifications.testReminderHour,

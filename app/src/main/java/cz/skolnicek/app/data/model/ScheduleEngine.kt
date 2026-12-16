@@ -128,7 +128,7 @@ object ScheduleEngine {
     fun attachExams(state: AppState, date: LocalDate): List<AttachedExam> {
         val iso = date.toString()
         val lessons = lessonsForDate(state, date).filter { !it.dropped }
-        return state.exams
+        return state.currentExams
             .filter { it.date == iso && it.gradeId == null }
             .map { exam -> AttachedExam(exam, lessonForExam(exam, lessons)) }
             .sortedBy { it.exam.title.lowercase(czechLocale) }

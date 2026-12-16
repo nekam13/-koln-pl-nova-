@@ -16,6 +16,7 @@ import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
@@ -214,9 +215,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "Volno odstraněno."
     }
 
-    fun saveSchoolSettings(schoolYearEnd: String, bells: List<cz.skolnicek.app.data.model.Bell>) = action {
-        repository.saveSchoolSettings(schoolYearEnd, bells)
-        "Nastavení zvonění uloženo."
+    fun saveSchoolSettings(
+        schoolYearEnd: String,
+        semesterBreak: String,
+        bells: List<cz.skolnicek.app.data.model.Bell>,
+    ) = action {
+        repository.saveSchoolSettings(schoolYearEnd, semesterBreak, bells)
+        "Nastavení zvonění a pololetí uloženo."
+    }
+
+    fun switchSemester(semester: Int) = action {
+        repository.switchSemester(semester)
+        "Přepnuto na ${SchoolPeriods.semesterLabel(semester)}. Známky předchozího pololetí zůstaly v archivu."
+    }
+
+    fun startNewSchoolYear(
+        carrySubjects: Boolean,
+        carryBells: Boolean,
+        carrySchedule: Boolean,
+    ) = action {
+        repository.startNewSchoolYear(carrySubjects, carryBells, carrySchedule)
+        "Nový školní rok zahájen. Staré známky zůstaly v archivu."
     }
 
     fun setNotifications(enabled: Boolean, lead: Int, hour: Int) = action {
@@ -312,6 +331,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Záloha byla úspěšně obnovena."
             }
             is BackupValidation.Invalid -> "Import se nezdařil: ${result.errors.first()}"
+        }
+    }
+
+    /** Načte jen rozvrh a předměty; známky, písemky a pololetí zůstanou beze změny. */
+    fun importSchedule(uri: Uri) = action {
+        val text = readText(uri)
+        when (val result = BackupCodec.validateSchedule(text)) {
+            is BackupValidation.Valid -> {
+                repository.importSchedule(result.state)
+                val state = repository.state.value
+                "Rozvrh načten: ${state.schedule.size} hodin, ${state.subjects.size} předmětů. Známky a písemky zůstaly zachované."
+            }
+            is BackupValidation.Invalid -> "Import rozvrhu se nezdařil: ${result.errors.first()}"
         }
     }
 

@@ -121,7 +121,7 @@ object ReminderScheduler {
         }
 
         val reminderHour = state.settings.notifications.testReminderHour
-        state.exams.filter { it.gradeId == null }.forEach { exam ->
+        state.currentExams.filter { it.gradeId == null }.forEach { exam ->
             val examDate = ScheduleEngine.parseDate(exam.date) ?: return@forEach
             if (examDate.isBefore(today)) return@forEach
             val subject = state.subjectName(exam.subjectId)

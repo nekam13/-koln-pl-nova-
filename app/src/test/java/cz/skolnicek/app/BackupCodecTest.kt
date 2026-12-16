@@ -82,7 +82,7 @@ class BackupCodecTest {
         assertTrue(BackupCodec.validateState(badExamDate).isNotEmpty())
 
         val badSlot = state.copy(
-            schedule = state.schedule.map { it.copy(slot = 0) },
+            schedule = state.schedule.map { it.copy(slot = 10) },
         )
         assertTrue(BackupCodec.validateState(badSlot).isNotEmpty())
 
@@ -103,6 +103,28 @@ class BackupCodecTest {
         val withCode = webJson.replaceFirst("{", "{\n  \"pairingCode\": \"123456\",")
         val result = BackupCodec.validate(withCode)
         assertTrue(result is BackupValidation.Valid)
+    }
+
+    @Test
+    fun `schedule import accepts zero period and partial state`() {
+        val json = """
+            {
+              "version": 1,
+              "subjects": [{"id":"mat","name":"Matematika","abbr":"M"}],
+              "schedule": [{"id":"h0","weekday":1,"slot":0,"subjectId":"mat","teacher":"Nováková","room":"204","start":"07:00","end":"07:45"}],
+              "settings": {"bells": [{"slot":0,"start":"07:00","end":"07:45"}]}
+            }
+        """.trimIndent()
+        val result = BackupCodec.validateSchedule(json)
+        assertTrue(result is BackupValidation.Valid)
+        val state = (result as BackupValidation.Valid).state
+        assertEquals(0, state.schedule.single().slot)
+    }
+
+    @Test
+    fun `schedule import rejects an empty schedule`() {
+        val json = """{"version":1,"subjects":[{"id":"mat","name":"Matematika","abbr":"M"}],"schedule":[]}"""
+        assertTrue(BackupCodec.validateSchedule(json) is BackupValidation.Invalid)
     }
 
     @Test

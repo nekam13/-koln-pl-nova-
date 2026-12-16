@@ -126,6 +126,17 @@ class ScheduleEngineTest {
     }
 
     @Test
+    fun `zero period combines with the first period`() {
+        val first = ResolvedLesson("a", "a", "mat", 0, "Nováková", "204", "07:00", "07:45")
+        val second = ResolvedLesson("b", "b", "mat", 1, "Nováková", "204", "07:55", "08:40")
+        val groups = ScheduleEngine.groupLessons(listOf(first, second))
+        assertEquals(1, groups.size)
+        assertTrue(groups.single().combined)
+        assertEquals(1, groups.single().secondSlot)
+        assertEquals("08:40", groups.single().end)
+    }
+
+    @Test
     fun `lessons with a different teacher are not combined`() {
         val first = ResolvedLesson("a", "a", "mat", 1, "Nováková", "204", "08:00", "08:45")
         val second = ResolvedLesson("b", "b", "mat", 2, "Zástup", "204", "08:55", "09:40")

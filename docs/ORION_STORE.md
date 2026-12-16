@@ -8,14 +8,14 @@ Tento dokument obsahuje vše, co Orion Store potřebuje k zařazení aplikace a 
 | --- | --- |
 | Název | Školníček |
 | Package | `cz.skolnicek.app` |
-| Verze | `1.0.0` (versionCode `1`) |
+| Verze | `1.0.1` (versionCode `2`) |
 | Kategorie | Education |
 | Platforma | Android |
 | Min SDK | 26 (Android 8.0) |
 | Target SDK | 35 |
 | GitHub repo | `nekam13/skolni-planovac-md3` |
-| Release tag | `v1.0.0` |
-| APK asset | `skolnicek-1.0.0.apk` |
+| Release tag | `v1.0.1` |
+| APK asset | `skolnicek-1.0.1.apk` |
 | Release keyword | `skolnicek` |
 | Podpis SHA-256 | `7f297f487bac07acc642c60c9a0875bee7b546f088421899495aee919dc8c5fd` |
 | Internet permission | ne (čistě offline) |
@@ -45,11 +45,11 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 }
 ```
 
-`downloadUrl: "#"` znamená, že Orion má release dohledat sám z GitHubu. `releaseKeyword` musí odpovídat názvu APK assetu. Aktuální asset `skolnicek-1.0.0.apk` obsahuje `skolnicek`, takže filtr sedí.
+`downloadUrl: "#"` znamená, že Orion má release dohledat sám z GitHubu. `releaseKeyword` musí odpovídat názvu APK assetu. Aktuální asset `skolnicek-1.0.1.apk` obsahuje `skolnicek`, takže filtr sedí.
 
 ## Postup podání
 
-1. Ujisti se, že je commit s `assets/icon-512.png` a `assets/screenshots/` na `main` a že existuje release `v1.0.0` s assetem `skolnicek-1.0.0.apk`.
+1. Ujisti se, že je commit s `assets/icon-512.png` a `assets/screenshots/` na `main` a že existuje release `v1.0.1` s assetem `skolnicek-1.0.1.apk`.
 2. Otevři [RookieEnough/Orion-Data](https://github.com/RookieEnough/Orion-Data), vytvoř fork a přidej objekt z `orion-store.json` do `apps.json`.
 3. Otevři pull request s názvem `Add Školníček` a v popisu uveď package name, odkaz na release a že jde o offline aplikaci bez internetového oprávnění.
 4. Orion Data po sloučení spustí `Build Data Plane` a záznam se objeví v katalogu. Klient Orion Store ho načte při dalším obnovení katalogu.
@@ -57,7 +57,7 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 
 ## Co musí release splňovat
 
-- Tag ve formátu `v1.0.0` a release není draft ani prerelease.
+- Tag ve formátu `v1.0.1` a release není draft ani prerelease.
 - APK je univerzální (bez ABI splitů), podepsané release klíčem, ne debug klíčem.
 - Název assetu obsahuje `skolnicek` a koncovku `.apk`.
 - `versionName` a `versionCode` v APK odpovídají release.
@@ -67,15 +67,15 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 ## Ověření APK
 
 ```sh
-sha256sum skolnicek-1.0.0.apk
-apksigner verify --print-certs skolnicek-1.0.0.apk
-aapt2 dump badging skolnicek-1.0.0.apk | head
+sha256sum skolnicek-1.0.1.apk
+apksigner verify --print-certs skolnicek-1.0.1.apk
+aapt2 dump badging skolnicek-1.0.1.apk | head
 ```
 
 Očekávané hodnoty:
 
 ```text
-package: name='cz.skolnicek.app' versionCode='1' versionName='1.0.0'
+package: name='cz.skolnicek.app' versionCode='2' versionName='1.0.1'
 sdkVersion:'26'
 targetSdkVersion:'35'
 application-label:'Školníček'

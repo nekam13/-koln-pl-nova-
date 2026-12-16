@@ -61,8 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import cz.skolnicek.app.BuildConfig
+import cz.skolnicek.app.data.model.Grades
 import cz.skolnicek.app.data.model.Holiday
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
 import cz.skolnicek.app.data.sync.SyncState
@@ -76,8 +78,10 @@ import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.Tag
 import cz.skolnicek.app.ui.dialogs.DefaultScheduleDialog
 import cz.skolnicek.app.ui.dialogs.HolidayDialog
+import cz.skolnicek.app.ui.dialogs.NewSchoolYearDialog
 import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 import cz.skolnicek.app.util.Czech
+import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
@@ -96,6 +100,8 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     var pendingReceiveCode by remember { mutableStateOf<String?>(null) }
     var receiveOpen by remember { mutableStateOf(false) }
     var receiveCode by remember { mutableStateOf("") }
+    var semesterSwitchTarget by remember { mutableStateOf<Int?>(null) }
+    var newYearOpen by remember { mutableStateOf(false) }
 
     var notificationsEnabled by remember(notifications) { mutableStateOf(notifications.enabled) }
     var lead by remember(notifications) { mutableStateOf(notifications.lessonLead.toString()) }
@@ -119,6 +125,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importBackup(it) }
+    }
+    val openScheduleImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.importSchedule(it) }
     }
     val createPairing = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -372,6 +381,88 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
 
         item {
             SectionCard {
+                CardTitle(Icons.Rounded.CalendarMonth, "Školní rok a pololetí")
+                Text(
+                    SchoolPeriods.label(state.settings),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Konec 1. pololetí: ${state.settings.semesterBreak.ifBlank { "nenastaveno" }} · konec roku: ${state.settings.schoolYearEnd.ifBlank { "nenastaveno" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    (1..2).forEach { semester ->
+                        FilterChip(
+                            selected = state.settings.semester == semester,
+                            onClick = {
+                                if (state.settings.semester != semester) semesterSwitchTarget = semester
+                            },
+                            label = { Text("${semester}. pololetí") },
+                        )
+                    }
+                }
+                Text(
+                    "Přepnutím se známky a písemky aktuálního pololetí uloží do archivu a nové pololetí začne s čistým průměrem. Rozvrh, suplování, prázdniny a zvonění zůstanou beze změny.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                val breakDate = ScheduleEngine.parseDate(state.settings.semesterBreak)
+                if (state.settings.semester == 1 && breakDate != null && LocalDate.now().isAfter(breakDate)) {
+                    Text(
+                        "Přelom 1. pololetí už nastal. Přepni na 2. pololetí, až budeš chtít začít novou sadu známek.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                val yearEnd = ScheduleEngine.parseDate(state.settings.schoolYearEnd)
+                if (yearEnd != null && LocalDate.now().isAfter(yearEnd)) {
+                    Text(
+                        "Konec školního roku už nastal. Tlačítkem níže zahájíš nový rok a staré známky zůstanou v archivu.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                val archived = state.grades
+                    .groupBy { it.periodId.ifBlank { state.periodId } }
+                    .filterKeys { it != state.periodId }
+                    .toList()
+                    .sortedByDescending { it.first }
+                if (archived.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                    Text(
+                        "Archiv známek",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    archived.forEach { (periodId, grades) ->
+                        Text(
+                            "${SchoolPeriods.periodLabel(periodId)} · ${grades.size} ${Czech.grades(grades.size)} · průměr ${Grades.formatAverage(Grades.weightedAverage(grades))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Button(
+                    onClick = { newYearOpen = true },
+                    modifier = Modifier.padding(top = 10.dp),
+                ) {
+                    Text("Zahájit nový školní rok")
+                }
+            }
+        }
+
+        item {
+            SectionCard {
                 CardTitle(
                     icon = Icons.Rounded.Schedule,
                     title = "Zvonění a školní rok",
@@ -380,7 +471,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     },
                 )
                 Text(
-                    "Výchozí časy hodin a poslední den školního roku.",
+                    "Výchozí časy hodin včetně nulté, konec školního roku a přelom pololetí.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -393,7 +484,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     }
                 }
                 Text(
-                    "Konec školního roku: ${state.settings.schoolYearEnd.ifBlank { "nenastaveno" }}",
+                    "Konec 1. pololetí: ${state.settings.semesterBreak.ifBlank { "nenastaveno" }}",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -497,7 +588,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             SectionCard {
                 CardTitle(Icons.Rounded.Backup, "Záloha a vzorová data")
                 Text(
-                    "Exportuj čitelný JSON a ulož ho třeba do složky synchronizované přes SyncUp. Import nahradí aktuální data.",
+                    "Exportuj čitelný JSON a ulož ho třeba do složky synchronizované přes SyncUp. Import rozvrhu zachová známky a písemky; obnovení celé zálohy nahradí všechna data.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -508,10 +599,19 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     Button(onClick = { createBackup.launch("skolnicek-backup.json") }) {
                         Text("Stáhnout zálohu")
                     }
+                    OutlinedButton(onClick = { openScheduleImport.launch(arrayOf("*/*")) }) {
+                        Text("Importovat rozvrh")
+                    }
                     OutlinedButton(onClick = { openBackup.launch(arrayOf("*/*")) }) {
-                        Text("Obnovit ze souboru")
+                        Text("Obnovit celou zálohu")
                     }
                 }
+                Text(
+                    "Import rozvrhu sloučí předměty a hodiny z JSONu. Prázdné položky v souboru nic nesmažou a známky zůstanou.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 Text(
                     "Vzorová data",
@@ -582,12 +682,38 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     if (schoolOpen) {
         SchoolSettingsDialog(
             schoolYearEnd = state.settings.schoolYearEnd,
+            semesterBreak = state.settings.semesterBreak,
             bells = state.settings.bells,
             onDismiss = { schoolOpen = false },
-            onSave = { yearEnd, bells ->
-                viewModel.saveSchoolSettings(yearEnd, bells)
+            onSave = { yearEnd, breakDate, bells ->
+                viewModel.saveSchoolSettings(yearEnd, breakDate, bells)
                 schoolOpen = false
             },
+        )
+    }
+
+    if (newYearOpen) {
+        NewSchoolYearDialog(
+            currentYear = state.settings.schoolYear,
+            nextYear = SchoolPeriods.schoolYearFor(SchoolPeriods.nextSchoolYearEnd(state.settings.schoolYearEnd)),
+            onDismiss = { newYearOpen = false },
+            onConfirm = { carrySubjects, carryBells, carrySchedule ->
+                viewModel.startNewSchoolYear(carrySubjects, carryBells, carrySchedule)
+                newYearOpen = false
+            },
+        )
+    }
+
+    semesterSwitchTarget?.let { target ->
+        ConfirmDialog(
+            title = "Přepnout na ${target}. pololetí?",
+            text = "Známky a písemky aktuálního pololetí zůstanou v archivu. Nové pololetí začne s čistým průměrem. Rozvrh, suplování, prázdniny a zvonění zůstanou beze změny.",
+            confirmLabel = "Přepnout pololetí",
+            onConfirm = {
+                viewModel.switchSemester(target)
+                semesterSwitchTarget = null
+            },
+            onDismiss = { semesterSwitchTarget = null },
         )
     }
 

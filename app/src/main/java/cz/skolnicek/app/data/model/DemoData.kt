@@ -7,7 +7,7 @@ object DemoData {
 
     val subjectIds: Set<String> = setOf("mat", "ces", "ang", "inf", "dej", "fyz")
 
-    fun defaultBells(): List<Bell> = (0..8).map { index ->
+    fun defaultBells(): List<Bell> = (0..9).map { index ->
         Bell(
             slot = index,
             start = "%02d:00".format(7 + index),
@@ -16,10 +16,14 @@ object DemoData {
     }
 
     fun emptyState(today: LocalDate = LocalDate.now()): AppState = AppState(
-        settings = AppSettings(
-            schoolYearEnd = schoolYearEnd(today),
-            bells = defaultBells(),
-            notifications = NotificationSettings(),
+        settings = SchoolPeriods.normalize(
+            AppSettings(
+                schoolYearEnd = schoolYearEnd(today),
+                semester = SchoolPeriods.semesterFor(schoolYearEnd(today), today),
+                bells = defaultBells(),
+                notifications = NotificationSettings(),
+            ),
+            today,
         ),
     )
 
@@ -77,6 +81,17 @@ object DemoData {
             it.subjectId == "inf" && it.weekday == exceptionDate.dayOfWeek.value
         }
 
+        val settings = SchoolPeriods.normalize(
+            AppSettings(
+                schoolYearEnd = schoolYearEnd(today),
+                semester = SchoolPeriods.semesterFor(schoolYearEnd(today), today),
+                bells = defaultBells(),
+                notifications = NotificationSettings(),
+            ),
+            today,
+        )
+        val periodId = SchoolPeriods.periodId(settings)
+
         val exceptions = if (exceptionLesson != null) {
             listOf(
                 DayException(
@@ -100,10 +115,10 @@ object DemoData {
             schedule = schedule,
             exceptions = exceptions,
             grades = listOf(
-                Grade(UUID.randomUUID().toString(), "mat", "2", 3, false, today.toString()),
-                Grade(UUID.randomUUID().toString(), "mat", "1-", 2, true, today.toString()),
-                Grade(UUID.randomUUID().toString(), "ces", "2-", 2, false, today.toString()),
-                Grade(UUID.randomUUID().toString(), "ang", "1", 1, false, today.toString()),
+                Grade(UUID.randomUUID().toString(), "mat", "2", 3, false, today.toString(), periodId),
+                Grade(UUID.randomUUID().toString(), "mat", "1-", 2, true, today.toString(), periodId),
+                Grade(UUID.randomUUID().toString(), "ces", "2-", 2, false, today.toString(), periodId),
+                Grade(UUID.randomUUID().toString(), "ang", "1", 1, false, today.toString(), periodId),
             ),
             exams = listOf(
                 Exam(
@@ -113,13 +128,10 @@ object DemoData {
                     subjectId = "mat",
                     date = examDate.toString(),
                     lessonId = subjectLesson?.id,
+                    periodId = periodId,
                 ),
             ),
-            settings = AppSettings(
-                schoolYearEnd = schoolYearEnd(today),
-                bells = defaultBells(),
-                notifications = NotificationSettings(),
-            ),
+            settings = settings,
         )
     }
 

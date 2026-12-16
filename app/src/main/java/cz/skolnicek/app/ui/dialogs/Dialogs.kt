@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -141,7 +142,7 @@ fun LessonEditorSheet(
             DropdownField(
                 label = "Hodina",
                 selected = slot,
-                options = (1..9).map { it to "$it. hodina" },
+                options = (0..9).map { it to slotLabel(it) },
                 onSelect = { newSlot ->
                     slot = newSlot
                     bellFor(bells, newSlot)?.let {
@@ -502,35 +503,38 @@ fun HolidayDialog(
 @Composable
 fun SchoolSettingsDialog(
     schoolYearEnd: String,
+    semesterBreak: String,
     bells: List<Bell>,
     onDismiss: () -> Unit,
-    onSave: (String, List<Bell>) -> Unit,
+    onSave: (String, String, List<Bell>) -> Unit,
 ) {
     var yearEnd by remember { mutableStateOf(schoolYearEnd) }
+    var breakDate by remember { mutableStateOf(semesterBreak) }
     val rows = remember {
         mutableStateListOf<Bell>().apply {
-            for (slot in 0..8) {
+            for (slot in 0..9) {
                 add(bells.firstOrNull { it.slot == slot } ?: DemoData.defaultBells()[slot])
             }
         }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Zvonění a školní rok") },
+        title = { Text("Zvonění, školní rok a pololetí") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 DateField("Konec školního roku", yearEnd, { yearEnd = it })
+                DateField("Konec 1. pololetí", breakDate, { breakDate = it })
                 Text(
-                    "Časy jednotlivých hodin. Použijí se jako výchozí při úpravě rozvrhu.",
+                    "Časy jednotlivých hodin včetně nulté. Použijí se jako výchozí při úpravě rozvrhu.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 rows.forEachIndexed { index, bell ->
                     HorizontalDivider()
-                    Text("${index}. hodina", style = MaterialTheme.typography.labelMedium)
+                    Text(slotLabel(index), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TimeField(
                             "Začátek",
@@ -554,6 +558,7 @@ fun SchoolSettingsDialog(
                 onClick = {
                     onSave(
                         yearEnd,
+                        breakDate,
                         rows.mapIndexedNotNull { index, bell ->
                             if (bell.start.isNotBlank() && bell.end.isNotBlank() && bell.start < bell.end) {
                                 Bell(index, bell.start, bell.end)
@@ -567,6 +572,57 @@ fun SchoolSettingsDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
     )
+}
+
+@Composable
+fun NewSchoolYearDialog(
+    currentYear: String,
+    nextYear: String,
+    onDismiss: () -> Unit,
+    onConfirm: (carrySubjects: Boolean, carryBells: Boolean, carrySchedule: Boolean) -> Unit,
+) {
+    var carrySubjects by remember { mutableStateOf(true) }
+    var carryBells by remember { mutableStateOf(true) }
+    var carrySchedule by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Zahájit nový školní rok") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Školní rok $currentYear se uzavře a začne $nextYear.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Známky a písemky zůstanou v archivu. Nový rok začne 1. pololetím s čistým průměrem. Prázdniny a suplování se vyčistí, protože patří k předchozímu roku.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                CheckRow("Přenést předměty", carrySubjects) {
+                    carrySubjects = it
+                    if (!it) carrySchedule = false
+                }
+                CheckRow("Přenést zvonění", carryBells) { carryBells = it }
+                CheckRow("Přenést výchozí rozvrh", carrySchedule && carrySubjects, enabled = carrySubjects) {
+                    carrySchedule = it
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(carrySubjects, carryBells, carrySchedule && carrySubjects) }) {
+                Text("Zahájit nový rok")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+    )
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 private data class DefaultRow(
@@ -637,7 +693,7 @@ fun DefaultScheduleDialog(
                 },
             )
             rows.forEachIndexed { index, row ->
-                val slot = index + 1
+                val slot = index
                 OutlinedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -646,14 +702,14 @@ fun DefaultScheduleDialog(
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "$slot. hodina",
+                                slotLabel(slot),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                             )
                             DragHandle(
                                 state = dragState,
-                                item = DragItem(DragKind.SLOT, "slot:$slot", "$slot. hodina"),
+                                item = DragItem(DragKind.SLOT, "slot:$slot", slotLabel(slot)),
                             )
                         }
                         DropdownField(
@@ -705,7 +761,7 @@ fun DefaultScheduleDialog(
                             (row.start.isBlank() || row.end.isBlank() || row.start >= row.end)
                     }
                     if (invalid != null) {
-                        error = "Zkontroluj čas ${invalid.index + 1}. hodiny."
+                        error = "Zkontroluj čas: ${slotLabel(invalid.index)}."
                         return@Button
                     }
                     val result = rows.mapIndexedNotNull { index, row ->
@@ -715,7 +771,7 @@ fun DefaultScheduleDialog(
                             Lesson(
                                 id = row.id ?: UUID.randomUUID().toString(),
                                 weekday = selectedWeekday,
-                                slot = index + 1,
+                                slot = index,
                                 subjectId = row.subjectId,
                                 teacher = row.teacher.trim(),
                                 room = row.room.trim(),
@@ -734,7 +790,7 @@ fun DefaultScheduleDialog(
 }
 
 private fun buildRows(weekday: Int, lessons: List<Lesson>, bells: List<Bell>): List<DefaultRow> =
-    (1..9).map { slot ->
+    (0..9).map { slot ->
         val lesson = lessons.firstOrNull { it.weekday == weekday && it.slot == slot }
         val bell = bellFor(bells, slot)
         DefaultRow(
@@ -748,3 +804,6 @@ private fun buildRows(weekday: Int, lessons: List<Lesson>, bells: List<Bell>): L
     }
 
 private fun bellFor(bells: List<Bell>, slot: Int): Bell? = bells.firstOrNull { it.slot == slot }
+
+private fun slotLabel(slot: Int): String =
+    if (slot == 0) "H0 (nultá hodina)" else "H$slot"
