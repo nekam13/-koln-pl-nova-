@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skolnicek-v7';
+const CACHE_NAME = 'skolnicek-v8';
 const APP_FILES = [
   './',
   './index.html',

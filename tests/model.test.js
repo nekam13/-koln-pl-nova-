@@ -47,4 +47,5 @@ test('písemky se připojí k hodině stejného předmětu a záloha se ověří
   assert.equal(isValidBackup({ subjects: [] }), false);
   assert.equal(isValidBackup({ ...state, settings: 'neplatné' }), false);
   assert.equal(isValidBackup({ ...state, exams: [{ ...state.exams[0], date: '2026-99-99' }] }), false);
+  assert.equal(isValidBackup({ ...state, schedule: [{ ...state.schedule[0], slot: '<img src=x>' }] }), false);
 });

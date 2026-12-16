@@ -130,7 +130,7 @@ function renderCalendar() {
         ${dates.map((date, index) => {
           const iso = dateISO(date);
           const today = iso === dateISO(new Date());
-          return `<button class="day-button ${index > 4 ? 'weekend' : ''} ${today ? 'today' : ''} ${iso === selectedDate ? 'selected' : ''}" type="button" data-action="select-date" data-date="${iso}" data-drop-date="${iso}">
+          return `<button class="day-button ${index > 4 ? 'weekend' : ''} ${today ? 'today' : ''} ${iso === selectedDate ? 'selected' : ''}" type="button" data-action="select-date" data-date="${escapeHtml(iso)}" data-drop-date="${escapeHtml(iso)}">
             <span class="day-name">${weekdayNames[index]}</span><span class="day-number">${date.getDate()}</span>
           </button>`;
         }).join('')}
@@ -162,7 +162,7 @@ function renderLesson(lesson) {
   const attached = state.exams.filter((exam) => exam.date === selectedDate && !exam.gradeId &&
     (exam.lessonId === lesson.sourceId || (!exam.lessonId && exam.subjectId === lesson.subjectId)));
   const hourLabel = lesson.combined ? `Hodiny ${lesson.slot}–${lesson.slot + 1}` : `Hodina ${lesson.slot}`;
-  return `<article class="lesson-card ${lesson.dropped ? 'dropped' : ''}" tabindex="0" role="button" aria-label="${escapeHtml(subject.name)}, ${escapeHtml(lesson.start)}" data-lesson="${escapeHtml(lesson.sourceId)}" data-drag-type="lesson" data-drag-id="${escapeHtml(lesson.sourceId)}" data-drop-lesson="${escapeHtml(lesson.sourceId)}" data-drop-date="${selectedDate}">
+  return `<article class="lesson-card ${lesson.dropped ? 'dropped' : ''}" tabindex="0" role="button" aria-label="${escapeHtml(subject.name)}, ${escapeHtml(lesson.start)}" data-lesson="${escapeHtml(lesson.sourceId)}" data-drag-type="lesson" data-drag-id="${escapeHtml(lesson.sourceId)}" data-drop-lesson="${escapeHtml(lesson.sourceId)}" data-drop-date="${escapeHtml(selectedDate)}">
     <div class="lesson-time"><span>${escapeHtml(lesson.start)}</span><span>${escapeHtml(lesson.end)}</span></div>
     <div class="lesson-main">
       <span class="subject-mark" style="background:${colors.background};color:${colors.foreground}">${escapeHtml(subject.abbr)}</span>
@@ -596,7 +596,11 @@ async function checkNotifications() {
 }
 
 function generatePairingCode() {
-  pairCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
+  const randomValues = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(randomValues);
+  } while (randomValues[0] >= 4_294_000_000);
+  pairCode = String(Math.floor(randomValues[0] / 4_294)).padStart(6, '0');
   exportData({ pairing: true });
   showDialog(`${dialogTitle('Párovací kód je připravený')}<div class="empty-state"><div class="eyebrow">Jednorázový přenos</div><div class="average">${pairCode}</div><p>Soubor <strong>rozvrh-data.json</strong> se stáhl. Přenes ho na druhé zařízení spolu s tímto kódem a zvol „Přijmout data z kódu“.</p></div><div class="dialog-actions"><button class="action-button" type="button" data-action="close-dialog">Rozumím</button></div>`);
 }
