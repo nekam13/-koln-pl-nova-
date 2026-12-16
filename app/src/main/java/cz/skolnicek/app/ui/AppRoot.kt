@@ -3,8 +3,14 @@
 package cz.skolnicek.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -66,14 +72,11 @@ fun AppRoot(viewModel: MainViewModel) {
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Školníček", fontWeight = FontWeight.Bold)
-                        Text(
-                            screen.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        "Školníček",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
                 },
                 actions = {
                     if (screen != Screen.SCHEDULE) {
@@ -104,8 +107,17 @@ fun AppRoot(viewModel: MainViewModel) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (screen) {
+        AnimatedContent(
+            targetState = screen,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            transitionSpec = {
+                (fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(220), initialScale = 0.985f))
+                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.99f))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "screen-transition",
+        ) { target ->
+            when (target) {
                 Screen.SCHEDULE -> ScheduleScreen(ui, viewModel)
                 Screen.EXAMS -> ExamsScreen(ui, viewModel)
                 Screen.GRADES -> GradesScreen(ui, viewModel)

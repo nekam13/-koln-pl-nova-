@@ -41,7 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -176,15 +176,15 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    OutlinedButton(onClick = { openSyncFolder.launch(null) }) {
+                    FilledTonalButton(onClick = { openSyncFolder.launch(null) }) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text("Vybrat složku")
                     }
-                    OutlinedButton(onClick = { openSyncFile.launch(arrayOf("*/*")) }) {
+                    FilledTonalButton(onClick = { openSyncFile.launch(arrayOf("*/*")) }) {
                         Text("Vybrat soubor")
                     }
-                    OutlinedButton(onClick = { createSyncFile.launch("skolnicek-sync.json") }) {
+                    FilledTonalButton(onClick = { createSyncFile.launch("skolnicek-sync.json") }) {
                         Text("Vytvořit soubor")
                     }
                     if (ui.settings.syncUri != null) {
@@ -193,7 +193,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                             Spacer(Modifier.width(6.dp))
                             Text("Synchronizovat nyní")
                         }
-                        OutlinedButton(onClick = { detachOpen = true }) {
+                        FilledTonalButton(onClick = { detachOpen = true }) {
                             Text("Odpojit")
                         }
                     }
@@ -225,7 +225,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                         modifier = Modifier.padding(top = 8.dp),
                     ) {
                         Button(onClick = { viewModel.loadRemote() }) { Text("Načíst soubor") }
-                        OutlinedButton(onClick = { viewModel.keepLocal() }) { Text("Ponechat zařízení") }
+                        FilledTonalButton(onClick = { viewModel.keepLocal() }) { Text("Ponechat zařízení") }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -244,12 +244,12 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         val code = viewModel.newPairingCode()
                         pendingPairCode = code
                         createPairing.launch("skolnicek-parovani.json")
                     }) { Text("Vygenerovat párovací kód") }
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         receiveCode = ""
                         receiveOpen = true
                     }) { Text("Přijmout data z kódu") }
@@ -314,7 +314,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                             hour = reminderHour.toIntOrNull() ?: 18,
                         )
                     }) { Text("Uložit upozornění") }
-                    OutlinedButton(onClick = { viewModel.testNotification() }) { Text("Vyzkoušet") }
+                    FilledTonalButton(onClick = { viewModel.testNotification() }) { Text("Vyzkoušet") }
                 }
                 Text(
                     "Písemka připomene dvakrát: o předcházejícím víkendu a znovu den předem.",
@@ -537,10 +537,13 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                val manualAccentsEnabled =
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !ui.settings.dynamicColor
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AccentChoice.entries.forEach { accent ->
                         FilterChip(
                             selected = ui.settings.accent == accent,
+                            enabled = accent == AccentChoice.DYNAMIC || manualAccentsEnabled,
                             onClick = { viewModel.setAccent(accent) },
                             label = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -568,15 +571,15 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
                     Text(
-                        "  Dynamické barvy Material You",
+                        "  Dynamické barvy systému (Material You)",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 Text(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        "Na Androidu 12 a novějším převezme aplikace barvy z tapety. Volba akcentu platí, když dynamické barvy vypneš."
+                        "Výchozí volba. Na Androidu 12 a novějším aplikace převezme barvy z tapety. Vlastní akcent zapneš až po vypnutí tohoto přepínače."
                     } else {
-                        "Dynamické barvy jsou dostupné od Androidu 12. Používá se zvolená akcentová barva."
+                        "Dynamické barvy jsou dostupné od Androidu 12. Na starším systému se používá čistá výchozí M3 paleta nebo zvolený akcent."
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -599,10 +602,10 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     Button(onClick = { createBackup.launch("skolnicek-backup.json") }) {
                         Text("Stáhnout zálohu")
                     }
-                    OutlinedButton(onClick = { openScheduleImport.launch(arrayOf("*/*")) }) {
+                    FilledTonalButton(onClick = { openScheduleImport.launch(arrayOf("*/*")) }) {
                         Text("Importovat rozvrh")
                     }
-                    OutlinedButton(onClick = { openBackup.launch(arrayOf("*/*")) }) {
+                    FilledTonalButton(onClick = { openBackup.launch(arrayOf("*/*")) }) {
                         Text("Obnovit celou zálohu")
                     }
                 }
@@ -635,7 +638,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                             Text("Smazat vzor")
                         }
                     }
-                    OutlinedButton(onClick = { viewModel.seedDemo() }) {
+                    FilledTonalButton(onClick = { viewModel.seedDemo() }) {
                         Text("Načíst ukázková data")
                     }
                     TextButton(onClick = { resetAllOpen = true }) {

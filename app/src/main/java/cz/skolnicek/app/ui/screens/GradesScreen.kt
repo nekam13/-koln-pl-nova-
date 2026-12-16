@@ -1,5 +1,6 @@
 package cz.skolnicek.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,13 +15,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,7 +77,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
                 eyebrow = "Malé kroky, velký přehled",
                 subtitle = "${SchoolPeriods.label(state.settings)} · vážené průměry se počítají automaticky.",
                 actions = {
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         subjectBeingEdited = null
                         subjectOpen = true
                     }) {
@@ -83,7 +85,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
                         Spacer(Modifier.width(6.dp))
                         Text("Předmět")
                     }
-                    OutlinedButton(
+                    FilledTonalButton(
                         enabled = state.subjects.isNotEmpty(),
                         onClick = {
                             gradeSubject = null
@@ -98,7 +100,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
             )
         }
         item {
-            SectionCard {
+            SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(
                     "Celkový průměr",
                     style = MaterialTheme.typography.labelLarge,
@@ -154,7 +156,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
             item {
                 SectionCard {
                     EmptyState(
-                        icon = Icons.Rounded.MenuBook,
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
                         title = "Přidej první předmět",
                         text = "Ke každému předmětu můžeš psát známky s váhou 1 až 10.",
                         actionLabel = "Přidat předmět",
@@ -258,8 +260,13 @@ private fun SubjectGradesCard(
     onDeleteGrade: (Grade) -> Unit,
 ) {
     val average = Grades.weightedAverage(grades)
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SubjectMark(subject)
                 Spacer(Modifier.width(10.dp))
@@ -326,7 +333,7 @@ private fun SubjectGradesCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                OutlinedButton(onClick = onAddGrade) {
+                FilledTonalButton(onClick = onAddGrade) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
                     Text("Známka")

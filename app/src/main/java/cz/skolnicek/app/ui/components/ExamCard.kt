@@ -1,5 +1,6 @@
 package cz.skolnicek.app.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,11 +51,14 @@ fun ExamCard(
     val date = ScheduleEngine.parseDate(exam.date) ?: LocalDate.now()
     val key = "exam:${exam.id}"
     val hovered = dragState?.hoverKey == key
-    OutlinedCard(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .then(if (dragState != null) Modifier.dropTarget(dragState, key) else Modifier),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -167,7 +172,7 @@ private fun DateBadge(date: LocalDate, completed: Boolean) {
             .size(52.dp)
             .background(
                 if (completed) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
-                RoundedCornerShape(14.dp),
+                RoundedCornerShape(16.dp),
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

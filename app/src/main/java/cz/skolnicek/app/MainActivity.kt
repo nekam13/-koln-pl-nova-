@@ -1,15 +1,20 @@
 package cz.skolnicek.app
 
 import android.Manifest
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.skolnicek.app.notify.Notifications
 import cz.skolnicek.app.ui.AppRoot
@@ -41,6 +46,21 @@ class MainActivity : ComponentActivity() {
                 accent = ui.settings.accent,
                 dynamicColor = ui.settings.dynamicColor,
             ) {
+                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                SideEffect {
+                    this@MainActivity.enableEdgeToEdge(
+                        statusBarStyle = if (dark) {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        },
+                        navigationBarStyle = if (dark) {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        },
+                    )
+                }
                 AppRoot(viewModel)
             }
         }

@@ -93,17 +93,17 @@ private fun DayCell(
     val container = when {
         hovered -> MaterialTheme.colorScheme.tertiaryContainer
         selected -> MaterialTheme.colorScheme.primary
-        today -> MaterialTheme.colorScheme.primaryContainer
+        today -> MaterialTheme.colorScheme.secondaryContainer
         else -> Color.Transparent
     }
     val content = when {
         selected -> MaterialTheme.colorScheme.onPrimary
-        today -> MaterialTheme.colorScheme.onPrimaryContainer
+        today -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
     Column(
         modifier = modifier
-            .background(container, RoundedCornerShape(14.dp))
+            .background(container, RoundedCornerShape(16.dp))
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

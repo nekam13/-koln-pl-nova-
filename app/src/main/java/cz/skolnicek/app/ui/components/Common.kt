@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -30,8 +32,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,7 +80,7 @@ fun PageHeader(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Text(text = title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        Text(text = title, style = MaterialTheme.typography.displaySmall)
         if (subtitle != null) {
             Text(
                 text = subtitle,
@@ -119,13 +121,18 @@ fun SectionTitle(title: String, trailing: String? = null) {
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
+    containerColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    OutlinedCard(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(16.dp), content = content)
+        Column(Modifier.padding(18.dp), content = content)
     }
 }
 
@@ -179,7 +186,7 @@ fun Tag(
     Surface(
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = modifier,
     ) {
         Text(
@@ -221,7 +228,7 @@ fun EmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+            FilledTonalButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }

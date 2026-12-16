@@ -173,6 +173,7 @@ class ScheduleEngineTest {
     @Test
     fun `czech date helpers are stable`() {
         assertEquals("pondělí 2. března", ScheduleEngine.weekdayAndDate(monday))
+        assertEquals("čtvrtek 17. prosince", ScheduleEngine.weekdayAndDate(LocalDate.of(2026, 12, 17)))
         assertEquals(monday, ScheduleEngine.weekStart(LocalDate.of(2026, 3, 5)))
         assertEquals(7, ScheduleEngine.weekDates(monday).size)
     }

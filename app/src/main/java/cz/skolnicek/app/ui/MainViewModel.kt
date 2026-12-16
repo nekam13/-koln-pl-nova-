@@ -308,11 +308,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAccent(accent: AccentChoice) {
-        viewModelScope.launch { prefs.setAccent(accent) }
+        viewModelScope.launch {
+            prefs.setDynamicColor(accent == AccentChoice.DYNAMIC)
+            prefs.setAccent(accent)
+        }
     }
 
     fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch { prefs.setDynamicColor(enabled) }
+        viewModelScope.launch {
+            prefs.setDynamicColor(enabled)
+            if (enabled) prefs.setAccent(AccentChoice.DYNAMIC)
+        }
     }
 
     // ------------------------------------------------------------------ soubory

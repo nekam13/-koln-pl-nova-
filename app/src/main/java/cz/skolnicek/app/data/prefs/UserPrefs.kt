@@ -20,7 +20,7 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AccentChoice(val label: String, val seed: Long?) {
-    DYNAMIC("Dynamická", null),
+    DYNAMIC("Systémové barvy (Material You)", null),
     TEAL("Modrozelená", 0xFF00696DL),
     BLUE("Modrá", 0xFF1B5E9EL),
     INDIGO("Indigo", 0xFF4A4FA8L),
@@ -59,10 +59,13 @@ class UserPrefs(private val context: Context) {
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { preferences ->
+        val dynamicColor = preferences[Keys.DYNAMIC] ?: true
+        val storedAccent = AccentChoice.entries.firstOrNull { it.name == preferences[Keys.ACCENT] }
+            ?: AccentChoice.DYNAMIC
         UserSettings(
             themeMode = ThemeMode.entries.firstOrNull { it.name == preferences[Keys.THEME] } ?: ThemeMode.SYSTEM,
-            accent = AccentChoice.entries.firstOrNull { it.name == preferences[Keys.ACCENT] } ?: AccentChoice.DYNAMIC,
-            dynamicColor = preferences[Keys.DYNAMIC] ?: true,
+            accent = if (dynamicColor) AccentChoice.DYNAMIC else storedAccent,
+            dynamicColor = dynamicColor,
             syncUri = preferences[Keys.SYNC_URI],
             syncName = preferences[Keys.SYNC_NAME],
             lastSyncHash = preferences[Keys.LAST_HASH],

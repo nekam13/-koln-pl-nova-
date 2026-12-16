@@ -8,10 +8,10 @@ Nativní Android aplikace Školníček (`cz.skolnicek.app`). Kotlin, Jetpack Com
 
 ```sh
 export ANDROID_HOME=$HOME/android-sdk
-$HOME/gradle-8.9/bin/gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+$HOME/gradle-9.9.4/bin/gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
 ```
 
-Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokální Gradle 8.9. SDK je v `local.properties`.
+Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivější lokální Gradle 9.9.4 a Android SDK 37.1. SDK je v `local.properties`.
 
 ## Klíčové invarianty
 
@@ -31,7 +31,8 @@ Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokáln
 ## UI konvence
 
 - Žádné emoji. Pouze `Icons.Rounded.*` / `Icons.Outlined.*`.
-- Material 3 komponenty, české texty, číselné formátování s českou čárkou.
+- Material 3 Expressive komponenty (`MaterialExpressiveTheme`, `MotionScheme.expressive()`), české texty, číselné formátování s českou čárkou.
+- Tonální plochy (`surfaceContainer*`), žádné `OutlinedCard`/`BorderStroke`; primární akce jako `FilledTonalButton` nebo ExtendedFAB.
 - Přístupnost: každé ikonové tlačítko má `contentDescription`.
 - Obrazovky: `Rozvrh`, `Písemky`, `Známky`, `Nastavení` ve `NavigationBar`.
 
@@ -41,7 +42,7 @@ Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokáln
 
 ## Release a Orion Store
 
-- Release tag `v1.0.1`, asset `skolnicek-1.0.1.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Release tag `v1.0.2`, asset `skolnicek-1.0.2.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
 - APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

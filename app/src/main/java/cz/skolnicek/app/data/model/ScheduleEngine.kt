@@ -10,11 +10,13 @@ object ScheduleEngine {
     val czechLocale: Locale = Locale.forLanguageTag("cs-CZ")
 
     private val dayNamesShort = listOf("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
-    private val dayNamesFull = listOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Nedělí")
+    private val dayNamesFull = listOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle")
+    private val dayNamesNominative = listOf("pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle")
     private val dayNamesGenitive = listOf("pondělí", "úterý", "středy", "čtvrtka", "pátku", "soboty", "neděle")
 
     fun shortDay(dayOfWeek: Int): String = dayNamesShort[(dayOfWeek - 1).coerceIn(0, 6)]
     fun fullDay(dayOfWeek: Int): String = dayNamesFull[(dayOfWeek - 1).coerceIn(0, 6)]
+    fun nominativeDay(dayOfWeek: Int): String = dayNamesNominative[(dayOfWeek - 1).coerceIn(0, 6)]
     fun genitiveDay(dayOfWeek: Int): String = dayNamesGenitive[(dayOfWeek - 1).coerceIn(0, 6)]
 
     fun isWeekend(date: LocalDate): Boolean = date.dayOfWeek.value > 5
@@ -53,7 +55,7 @@ object ScheduleEngine {
         date.format(DateTimeFormatter.ofPattern("LLLL yyyy", czechLocale))
 
     fun weekdayAndDate(date: LocalDate): String =
-        "${genitiveDay(date.dayOfWeek.value)} ${date.format(DateTimeFormatter.ofPattern("d. MMMM", czechLocale))}"
+        "${nominativeDay(date.dayOfWeek.value)} ${date.format(DateTimeFormatter.ofPattern("d. MMMM", czechLocale))}"
 
     fun weekStart(date: LocalDate): LocalDate = date.minusDays((date.dayOfWeek.value - 1).toLong())
 

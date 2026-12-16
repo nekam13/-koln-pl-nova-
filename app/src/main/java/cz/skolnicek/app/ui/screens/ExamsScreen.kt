@@ -2,19 +2,22 @@ package cz.skolnicek.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,97 +50,109 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     var gradeExam by remember { mutableStateOf<Exam?>(null) }
     var deleteTarget by remember { mutableStateOf<Exam?>(null) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            PageHeader(
-                title = "Písemky",
-                eyebrow = "Plánování bez stresu",
-                subtitle = "Připrav se včas. Písemka se sama přichytí k hodině svého předmětu.",
-                actions = {
-                    OutlinedButton(
-                        enabled = state.subjects.isNotEmpty(),
-                        onClick = {
-                            examBeingEdited = null
+    val listState = rememberLazyListState()
+    val fabExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 64
+        }
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            if (state.subjects.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        examBeingEdited = null
+                        examOpen = true
+                    },
+                    expanded = fabExpanded,
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Přidat písemku") },
+                )
+            }
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { inner ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(inner),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                PageHeader(
+                    title = "Písemky",
+                    eyebrow = "Plánování bez stresu",
+                    subtitle = "Připrav se včas. Písemka se sama přichytí k hodině svého předmětu.",
+                )
+            }
+            item {
+                SectionTitle(
+                    title = "Čeká tě",
+                    trailing = if (active.isEmpty()) null else "${active.size} ${Czech.exams(active.size)}",
+                )
+            }
+            if (active.isEmpty()) {
+                item {
+                    SectionCard {
+                        EmptyState(
+                            icon = Icons.Rounded.EditNote,
+                            title = "Žádné naplánované písemky",
+                            text = "Volný prostor na nové výzvy.",
+                            actionLabel = if (state.subjects.isEmpty()) "Nejprve přidej předmět" else "Naplánovat písemku",
+                            onAction = if (state.subjects.isEmpty()) null else ({
+                                examBeingEdited = null
+                                examOpen = true
+                            }),
+                        )
+                    }
+                }
+            } else {
+                items(active, key = { it.id }) { exam ->
+                    val lesson = ScheduleEngine.parseDate(exam.date)?.let { date ->
+                        ScheduleEngine.attachExams(state, date).firstOrNull { it.exam.id == exam.id }?.lesson
+                    }
+                    ExamCard(
+                        exam = exam,
+                        subject = state.subject(exam.subjectId),
+                        lesson = lesson,
+                        dragState = null,
+                        onEdit = {
+                            examBeingEdited = exam
                             examOpen = true
                         },
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Přidat písemku")
-                    }
-                },
-            )
-        }
-        item {
-            SectionTitle(
-                title = "Čeká tě",
-                trailing = if (active.isEmpty()) null else "${active.size} ${Czech.exams(active.size)}",
-            )
-        }
-        if (active.isEmpty()) {
-            item {
-                SectionCard {
-                    EmptyState(
-                        icon = Icons.Rounded.EditNote,
-                        title = "Žádné naplánované písemky",
-                        text = "Volný prostor na nové výzvy.",
-                        actionLabel = if (state.subjects.isEmpty()) "Nejprve přidej předmět" else "Naplánovat písemku",
-                        onAction = if (state.subjects.isEmpty()) null else ({
-                            examBeingEdited = null
-                            examOpen = true
-                        }),
+                        onGrade = {
+                            gradeExam = exam
+                            gradeOpen = true
+                        },
+                        onDelete = { deleteTarget = exam },
                     )
                 }
             }
-        } else {
-            items(active, key = { it.id }) { exam ->
-                val lesson = ScheduleEngine.parseDate(exam.date)?.let { date ->
-                    ScheduleEngine.attachExams(state, date).firstOrNull { it.exam.id == exam.id }?.lesson
-                }
-                ExamCard(
-                    exam = exam,
-                    subject = state.subject(exam.subjectId),
-                    lesson = lesson,
-                    dragState = null,
-                    onEdit = {
-                        examBeingEdited = exam
-                        examOpen = true
-                    },
-                    onGrade = {
-                        gradeExam = exam
-                        gradeOpen = true
-                    },
-                    onDelete = { deleteTarget = exam },
-                )
-            }
-        }
-        item {
-            SectionTitle(
-                title = "Dokončené",
-                trailing = if (done.isEmpty()) null else "${done.size} ${Czech.exams(done.size)}",
-            )
-        }
-        if (done.isEmpty()) {
             item {
-                Text(
-                    "Po dopsání písemky ji uzavři výslednou známkou.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SectionTitle(
+                    title = "Dokončené",
+                    trailing = if (done.isEmpty()) null else "${done.size} ${Czech.exams(done.size)}",
                 )
             }
-        } else {
-            items(done, key = { it.id }) { exam ->
-                ExamCard(
-                    exam = exam,
-                    subject = state.subject(exam.subjectId),
-                    lesson = null,
-                    dragState = null,
-                    completed = true,
-                )
+            if (done.isEmpty()) {
+                item {
+                    Text(
+                        "Po dopsání písemky ji uzavři výslednou známkou.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(done, key = { it.id }) { exam ->
+                    ExamCard(
+                        exam = exam,
+                        subject = state.subject(exam.subjectId),
+                        lesson = null,
+                        dragState = null,
+                        completed = true,
+                    )
+                }
             }
         }
     }

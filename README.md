@@ -1,6 +1,6 @@
 # Školníček
 
-Nativní česká aplikace pro Android pro rozvrh, suplování, známky a písemky. Postavená na Kotlinu, Jetpack Compose a Material Design 3. Funguje offline, data drží v místní Room databázi a umí se synchronizovat přes JSON soubor ve složce SyncUp (Syncthing).
+Nativní česká aplikace pro Android pro rozvrh, suplování, známky a písemky. Postavená na Kotlinu, Jetpack Compose a Material Design 3 Expressive. Funguje offline, data drží v místní Room databázi a umí se synchronizovat přes JSON soubor ve složce SyncUp (Syncthing).
 
 Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční implementace a zdroj formátu dat.
 
@@ -52,7 +52,8 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Export a import čitelné JSON zálohy, párovací kód pro jednorázový přenos mezi zařízeními.
 
 ### Vzhled a data
-- Material 3 s dynamickými barvami Material You na Androidu 12+. Na starších verzích se použije neutrální modro-zelená paleta.
+- Material 3 Expressive s oficiálními komponentami, expresivním pohybem a tonálními plochami bez zbytečných rámečků.
+- Dynamické barvy Material You na Androidu 12+ jsou výchozí a skutečně se načítají z tapety. Na starších verzích se použije čistá výchozí M3 paleta; vlastní akcent lze zvolit po vypnutí dynamických barev.
 - Volba režimu motivu (Systém / Světlý / Tmavý) a akcentové barvy.
 - Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
 - Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
@@ -102,7 +103,7 @@ JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjec
 
 ## Sestavení
 
-Požadavky: JDK 17 nebo 21, Android SDK s platformou 35 a build-tools 35.
+Požadavky: JDK 17 nebo 21, Android SDK s platformou 37.1 a build-tools 37.0, Gradle 9.9.4.
 
 ```sh
 # debug APK
@@ -132,7 +133,7 @@ Aplikace je připravená k zařazení do [Orion Store](https://github.com/Rookie
 - [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
 - `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
 
-Release musí mít tag `v1.0.1` a asset `skolnicek-1.0.1.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
+Release musí mít tag `v1.0.2` a asset `skolnicek-1.0.2.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
 
 ## Omezení
 

@@ -1,6 +1,6 @@
 package cz.skolnicek.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,17 +51,14 @@ fun LessonCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .dropTarget(dragState, key)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (hovered) MaterialTheme.colorScheme.primaryContainer else container,
         ),
-        border = when {
-            hovered -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-            lesson.changed -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            else -> null
-        },
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
