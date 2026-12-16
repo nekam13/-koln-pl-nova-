@@ -277,10 +277,44 @@ function renderSettings() {
     </section>`;
 }
 
+function safeMainNode(node) {
+  if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue);
+  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  const allowedTags = new Set(['article', 'button', 'code', 'div', 'h1', 'h2', 'h3', 'label', 'p', 'section', 'small', 'span', 'strong']);
+  if (!allowedTags.has(node.localName)) return null;
+  const safeNode = document.createElement(node.localName);
+  for (const attribute of node.attributes) {
+    const name = attribute.name.toLowerCase();
+    const value = attribute.value;
+    if (name === 'class' || name === 'role' || name === 'type' || name === 'aria-label' || name.startsWith('data-')) {
+      safeNode.setAttribute(name, value);
+    } else if (name === 'tabindex' && /^-?\d+$/.test(value)) {
+      safeNode.setAttribute(name, value);
+    } else if (name === 'style') {
+      const declarations = value.split(';').map((declaration) => declaration.trim()).filter(Boolean);
+      const safeDeclarations = declarations.filter((declaration) =>
+        /^(?:margin-top:\d+px|display:block|background:hsl\(\d{1,3} 58% 90%\)|color:hsl\(\d{1,3} 52% 28%\))$/.test(declaration));
+      if (safeDeclarations.length) safeNode.setAttribute('style', safeDeclarations.join(';'));
+    }
+  }
+  for (const child of node.childNodes) {
+    const safeChild = safeMainNode(child);
+    if (safeChild) safeNode.append(safeChild);
+  }
+  return safeNode;
+}
+
 function render() {
-  main.innerHTML = screen === 'schedule' ? renderSchedule() :
+  const markup = screen === 'schedule' ? renderSchedule() :
     screen === 'exams' ? renderExams() :
       screen === 'grades' ? renderGrades() : renderSettings();
+  const parsed = new DOMParser().parseFromString(markup, 'text/html');
+  const fragment = document.createDocumentFragment();
+  for (const child of parsed.body.childNodes) {
+    const safeChild = safeMainNode(child);
+    if (safeChild) fragment.append(safeChild);
+  }
+  main.replaceChildren(fragment);
   document.querySelectorAll('.nav-item').forEach((item) => {
     item.classList.toggle('active', item.dataset.screen === screen);
     if (item.dataset.screen === screen) item.setAttribute('aria-current', 'page');
