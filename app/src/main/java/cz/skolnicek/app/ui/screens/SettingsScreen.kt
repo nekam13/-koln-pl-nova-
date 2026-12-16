@@ -1,0 +1,747 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package cz.skolnicek.app.ui.screens
+
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoDelete
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import cz.skolnicek.app.BuildConfig
+import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.prefs.AccentChoice
+import cz.skolnicek.app.data.prefs.ThemeMode
+import cz.skolnicek.app.data.sync.SyncState
+import cz.skolnicek.app.data.sync.SyncStatus
+import cz.skolnicek.app.ui.MainViewModel
+import cz.skolnicek.app.ui.UiState
+import cz.skolnicek.app.ui.components.CardTitle
+import cz.skolnicek.app.ui.components.ConfirmDialog
+import cz.skolnicek.app.ui.components.PageHeader
+import cz.skolnicek.app.ui.components.SectionCard
+import cz.skolnicek.app.ui.components.Tag
+import cz.skolnicek.app.ui.dialogs.DefaultScheduleDialog
+import cz.skolnicek.app.ui.dialogs.HolidayDialog
+import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
+import cz.skolnicek.app.util.Czech
+
+@Composable
+fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
+    val state = ui.state
+    val notifications = state.settings.notifications
+
+    var holidayOpen by remember { mutableStateOf(false) }
+    var schoolOpen by remember { mutableStateOf(false) }
+    var defaultScheduleOpen by remember { mutableStateOf(false) }
+    var clearDemoOpen by remember { mutableStateOf(false) }
+    var resetAllOpen by remember { mutableStateOf(false) }
+    var detachOpen by remember { mutableStateOf(false) }
+    var holidayToDelete by remember { mutableStateOf<Holiday?>(null) }
+    var pairingCode by remember { mutableStateOf<String?>(null) }
+    var pendingPairCode by remember { mutableStateOf<String?>(null) }
+    var pendingReceiveCode by remember { mutableStateOf<String?>(null) }
+    var receiveOpen by remember { mutableStateOf(false) }
+    var receiveCode by remember { mutableStateOf("") }
+
+    var notificationsEnabled by remember(notifications) { mutableStateOf(notifications.enabled) }
+    var lead by remember(notifications) { mutableStateOf(notifications.lessonLead.toString()) }
+    var reminderHour by remember(notifications) { mutableStateOf(notifications.testReminderHour.toString()) }
+
+    val openSyncFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.attachSyncDocument(it) }
+    }
+    val openSyncFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { viewModel.attachSyncFolder(it) }
+    }
+    val createSyncFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        uri?.let { viewModel.attachSyncDocument(it) }
+    }
+    val createBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        uri?.let { viewModel.exportBackup(it) }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.importBackup(it) }
+    }
+    val createPairing = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val code = pendingPairCode
+        if (uri != null && code != null) {
+            viewModel.exportPairing(uri, code)
+            pairingCode = code
+        }
+        pendingPairCode = null
+    }
+    val openPairing = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val code = pendingReceiveCode
+        if (uri != null && code != null) viewModel.importPairing(uri, code)
+        pendingReceiveCode = null
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("settings-list"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            PageHeader(
+                title = "Nastavení",
+                eyebrow = "Podle tebe",
+                subtitle = "Tvá data zůstávají na tomto zařízení.",
+            )
+        }
+
+        item {
+            SectionCard {
+                CardTitle(
+                    icon = Icons.Rounded.Sync,
+                    title = "Synchronizace zařízení",
+                    trailing = { SyncStatusChip(ui.syncStatus.state) },
+                )
+                Text(
+                    "Bez cizího cloudu. Vyber JSON soubor ve složce, kterou spravuje SyncUp (Syncthing). " +
+                        "Změny se do souboru zapisují automaticky a novější verze z jiného zařízení se načtou.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    OutlinedButton(onClick = { openSyncFolder.launch(null) }) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Vybrat složku")
+                    }
+                    OutlinedButton(onClick = { openSyncFile.launch(arrayOf("*/*")) }) {
+                        Text("Vybrat soubor")
+                    }
+                    OutlinedButton(onClick = { createSyncFile.launch("skolnicek-sync.json") }) {
+                        Text("Vytvořit soubor")
+                    }
+                    if (ui.settings.syncUri != null) {
+                        Button(onClick = { viewModel.syncNow() }) {
+                            Icon(Icons.Rounded.Sync, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Synchronizovat nyní")
+                        }
+                        OutlinedButton(onClick = { detachOpen = true }) {
+                            Text("Odpojit")
+                        }
+                    }
+                }
+                ui.syncStatus.fileName?.let { name ->
+                    val last = ui.syncStatus.lastSyncAt?.let { " · naposledy ${Czech.timeAgo(it)}" }.orEmpty()
+                    Text(
+                        "Soubor: $name$last",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                ui.syncStatus.message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ui.syncStatus.state == SyncState.ERROR || ui.syncStatus.state == SyncState.CONFLICT) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (ui.syncStatus.state == SyncState.CONFLICT) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Button(onClick = { viewModel.loadRemote() }) { Text("Načíst soubor") }
+                        OutlinedButton(onClick = { viewModel.keepLocal() }) { Text("Ponechat zařízení") }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Text(
+                    "Párování a jednorázový přenos",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Vygeneruj kód, přenes JSON soubor na druhé zařízení a tam data přijmi stejným kódem.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    OutlinedButton(onClick = {
+                        val code = viewModel.newPairingCode()
+                        pendingPairCode = code
+                        createPairing.launch("skolnicek-parovani.json")
+                    }) { Text("Vygenerovat párovací kód") }
+                    OutlinedButton(onClick = {
+                        receiveCode = ""
+                        receiveOpen = true
+                    }) { Text("Přijmout data z kódu") }
+                }
+                Text(
+                    "Ve správci souborů otevři složku SyncUp, ulož do ní soubor skolnicek-sync.json a na druhém zařízení vyber stejný soubor.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.NotificationsActive, "Upozornění")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    Switch(
+                        checked = notificationsEnabled,
+                        onCheckedChange = { notificationsEnabled = it },
+                    )
+                    Text("  Povolit upozornění", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    "Upozornění plánuje systém, takže dorazí i když aplikace není otevřená. " +
+                        "Před hodinou respektuje volno, suplování i odpadlé hodiny.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = lead,
+                        onValueChange = { lead = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Před hodinou (min)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = reminderHour,
+                        onValueChange = { reminderHour = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Písemka den předem (h)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Button(onClick = {
+                        viewModel.setNotifications(
+                            enabled = notificationsEnabled,
+                            lead = lead.toIntOrNull() ?: 5,
+                            hour = reminderHour.toIntOrNull() ?: 18,
+                        )
+                    }) { Text("Uložit upozornění") }
+                    OutlinedButton(onClick = { viewModel.testNotification() }) { Text("Vyzkoušet") }
+                }
+                Text(
+                    "Písemka připomene dvakrát: o předcházejícím víkendu a znovu den předem.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(
+                    icon = Icons.Rounded.BeachAccess,
+                    title = "Volno a prázdniny",
+                    trailing = {
+                        TextButton(onClick = { holidayOpen = true }) { Text("Přidat") }
+                    },
+                )
+                Text(
+                    "Přidej datum nebo rozsah dní bez výuky. Běžný rozvrh se tím nepřepíše.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.holidays.isEmpty()) {
+                    Text(
+                        "Zatím nemáš zadané žádné volno.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                state.holidays.forEach { holiday ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.BeachAccess,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(holiday.name, style = MaterialTheme.typography.bodyMedium)
+                            val from = ScheduleEngine.parseDate(holiday.from)?.let(ScheduleEngine::formattedDateShort) ?: holiday.from
+                            val to = ScheduleEngine.parseDate(holiday.to)?.let(ScheduleEngine::formattedDateShort) ?: holiday.to
+                            Text(
+                                "$from – $to",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { holidayToDelete = holiday }) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Smazat volno",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(
+                    icon = Icons.Rounded.Schedule,
+                    title = "Zvonění a školní rok",
+                    trailing = {
+                        TextButton(onClick = { schoolOpen = true }) { Text("Upravit") }
+                    },
+                )
+                Text(
+                    "Výchozí časy hodin a poslední den školního roku.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    state.settings.bells.forEach { bell ->
+                        Tag("H${bell.slot}: ${bell.start}–${bell.end}")
+                    }
+                }
+                Text(
+                    "Konec školního roku: ${state.settings.schoolYearEnd.ifBlank { "nenastaveno" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = "Výchozí rozvrh",
+                    trailing = {
+                        TextButton(onClick = { defaultScheduleOpen = true }) { Text("Upravit") }
+                    },
+                )
+                Text(
+                    "Rozvrh pro všední dny od pondělí do pátku. Suplování a praktika ho nikdy nepřepíšou.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${state.schedule.size} ${Czech.lessons(state.schedule.size)} v základním rozvrhu",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.Palette, "Vzhled")
+                Text(
+                    "Režim motivu",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = ui.settings.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+                Text(
+                    "Akcentová barva",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AccentChoice.entries.forEach { accent ->
+                        FilterChip(
+                            selected = ui.settings.accent == accent,
+                            onClick = { viewModel.setAccent(accent) },
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (accent.seed != null) {
+                                        Box(
+                                            Modifier
+                                                .size(12.dp)
+                                                .background(Color(accent.seed.toInt()), CircleShape),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(accent.label)
+                                }
+                            },
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Switch(
+                        checked = ui.settings.dynamicColor,
+                        onCheckedChange = { viewModel.setDynamicColor(it) },
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    )
+                    Text(
+                        "  Dynamické barvy Material You",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Text(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        "Na Androidu 12 a novějším převezme aplikace barvy z tapety. Volba akcentu platí, když dynamické barvy vypneš."
+                    } else {
+                        "Dynamické barvy jsou dostupné od Androidu 12. Používá se zvolená akcentová barva."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.Backup, "Záloha a vzorová data")
+                Text(
+                    "Exportuj čitelný JSON a ulož ho třeba do složky synchronizované přes SyncUp. Import nahradí aktuální data.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Button(onClick = { createBackup.launch("skolnicek-backup.json") }) {
+                        Text("Stáhnout zálohu")
+                    }
+                    OutlinedButton(onClick = { openBackup.launch(arrayOf("*/*")) }) {
+                        Text("Obnovit ze souboru")
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Text(
+                    "Vzorová data",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Ukázkový rozvrh, známky, písemky a volno můžeš jedním krokem smazat a začít s čistým prostorem pro vlastní data.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    if (ui.demoPresent) {
+                        Button(onClick = { clearDemoOpen = true }) {
+                            Icon(Icons.Rounded.AutoDelete, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Smazat vzor")
+                        }
+                    }
+                    OutlinedButton(onClick = { viewModel.seedDemo() }) {
+                        Text("Načíst ukázková data")
+                    }
+                    TextButton(onClick = { resetAllOpen = true }) {
+                        Text("Smazat vše", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.Info, "O aplikaci")
+                Text(
+                    "Školníček · nativní aplikace pro Android",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Verze ${BuildConfig.VERSION_NAME} · offline-first, data zůstávají v zařízení.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Rozvrh se suplováním, dvojhodinovky, známky s váhou, písemky navázané na hodiny a upozornění na pozadí. Bez reklam a bez účtu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+
+    if (holidayOpen) {
+        HolidayDialog(
+            defaultDate = ui.selectedDate,
+            onDismiss = { holidayOpen = false },
+            onSave = {
+                viewModel.addHoliday(it)
+                holidayOpen = false
+            },
+        )
+    }
+
+    if (schoolOpen) {
+        SchoolSettingsDialog(
+            schoolYearEnd = state.settings.schoolYearEnd,
+            bells = state.settings.bells,
+            onDismiss = { schoolOpen = false },
+            onSave = { yearEnd, bells ->
+                viewModel.saveSchoolSettings(yearEnd, bells)
+                schoolOpen = false
+            },
+        )
+    }
+
+    if (defaultScheduleOpen) {
+        DefaultScheduleDialog(
+            weekday = ui.selectedDate.dayOfWeek.value.coerceIn(1, 5),
+            subjects = state.subjects,
+            bells = state.settings.bells,
+            lessons = state.schedule,
+            onDismiss = { defaultScheduleOpen = false },
+            onSave = { weekday, lessons ->
+                viewModel.saveDefaultDay(weekday, lessons)
+                defaultScheduleOpen = false
+            },
+        )
+    }
+
+    holidayToDelete?.let { holiday ->
+        ConfirmDialog(
+            title = "Smazat volno?",
+            text = "${holiday.name} (${holiday.from} – ${holiday.to}) bude odstraněno a rozvrh se pro tyto dny vrátí k běžnému režimu.",
+            confirmLabel = "Smazat",
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteHoliday(holiday)
+                holidayToDelete = null
+            },
+            onDismiss = { holidayToDelete = null },
+        )
+    }
+
+    if (detachOpen) {
+        ConfirmDialog(
+            title = "Odpojit synchronizaci?",
+            text = "Soubor zůstane na místě, ale aplikace do něj přestane zapisovat. Data v zařízení zůstanou zachována.",
+            confirmLabel = "Odpojit",
+            onConfirm = {
+                viewModel.disconnectSync()
+                detachOpen = false
+            },
+            onDismiss = { detachOpen = false },
+        )
+    }
+
+    if (clearDemoOpen) {
+        ConfirmDialog(
+            title = "Smazat vzorová data?",
+            text = "Odstraní se ukázkové předměty, hodiny, známky, písemky a volno. Tvoje vlastní data zůstanou.",
+            confirmLabel = "Smazat vzor",
+            destructive = true,
+            extraLabel = "Smazat vše",
+            onExtra = {
+                viewModel.resetAll()
+                clearDemoOpen = false
+            },
+            onConfirm = {
+                viewModel.clearDemo()
+                clearDemoOpen = false
+            },
+            onDismiss = { clearDemoOpen = false },
+        )
+    }
+
+    if (resetAllOpen) {
+        ConfirmDialog(
+            title = "Smazat všechna data?",
+            text = "Tato akce nevratně odstraní celý rozvrh, známky, písemky i nastavení. Zůstane jen prázdný Školníček.",
+            confirmLabel = "Smazat vše",
+            destructive = true,
+            onConfirm = {
+                viewModel.resetAll()
+                resetAllOpen = false
+            },
+            onDismiss = { resetAllOpen = false },
+        )
+    }
+
+    pairingCode?.let { code ->
+        AlertDialog(
+            onDismissRequest = { pairingCode = null },
+            title = { Text("Párovací kód je připravený") },
+            text = {
+                Column {
+                    Text(
+                        "Soubor skolnicek-parovani.json se uložil. Přenes ho na druhé zařízení a tam zvol „Přijmout data z kódu“.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pairingCode = null }) { Text("Rozumím") }
+            },
+        )
+    }
+
+    if (receiveOpen) {
+        AlertDialog(
+            onDismissRequest = { receiveOpen = false },
+            title = { Text("Přijmout data z kódu") },
+            text = {
+                Column {
+                    Text(
+                        "Zadej šestimístný kód z druhého zařízení a vyber jeho soubor skolnicek-parovani.json.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = receiveCode,
+                        onValueChange = { receiveCode = it.filter(Char::isDigit).take(6) },
+                        label = { Text("Párovací kód") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = receiveCode.length == 6,
+                    onClick = {
+                        pendingReceiveCode = receiveCode
+                        receiveOpen = false
+                        openPairing.launch(arrayOf("*/*"))
+                    },
+                ) { Text("Vybrat soubor") }
+            },
+            dismissButton = {
+                TextButton(onClick = { receiveOpen = false }) { Text("Zrušit") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SyncStatusChip(state: SyncState) {
+    val container = when (state) {
+        SyncState.SYNCED -> MaterialTheme.colorScheme.primaryContainer
+        SyncState.CONNECTED -> MaterialTheme.colorScheme.secondaryContainer
+        SyncState.PENDING -> MaterialTheme.colorScheme.tertiaryContainer
+        SyncState.CONFLICT, SyncState.ERROR -> MaterialTheme.colorScheme.errorContainer
+        SyncState.LOCAL_ONLY -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val content = when (state) {
+        SyncState.SYNCED -> MaterialTheme.colorScheme.onPrimaryContainer
+        SyncState.CONNECTED -> MaterialTheme.colorScheme.onSecondaryContainer
+        SyncState.PENDING -> MaterialTheme.colorScheme.onTertiaryContainer
+        SyncState.CONFLICT, SyncState.ERROR -> MaterialTheme.colorScheme.onErrorContainer
+        SyncState.LOCAL_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Tag(text = state.label, container = container, content = content)
+}

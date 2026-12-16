@@ -1,0 +1,100 @@
+# Publikace v Orion Store
+
+Tento dokument obsahuje vše, co Orion Store potřebuje k zařazení aplikace a k nalezení správného APK v GitHub release.
+
+## Stav publikace
+
+| Položka | Hodnota |
+| --- | --- |
+| Název | Školníček |
+| Package | `cz.skolnicek.app` |
+| Verze | `1.0.0` (versionCode `1`) |
+| Kategorie | Education |
+| Platforma | Android |
+| Min SDK | 26 (Android 8.0) |
+| Target SDK | 35 |
+| GitHub repo | `nekam13/skolni-planovac-md3` |
+| Release tag | `v1.0.0` |
+| APK asset | `skolnicek-1.0.0.apk` |
+| Release keyword | `skolnicek` |
+| Podpis SHA-256 | `7f297f487bac07acc642c60c9a0875bee7b546f088421899495aee919dc8c5fd` |
+| Internet permission | ne (čistě offline) |
+
+## Katalogový záznam
+
+Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.json` v repozitáři [RookieEnough/Orion-Data](https://github.com/RookieEnough/Orion-Data).
+
+```json
+{
+  "id": "skolnicek",
+  "name": "Školníček",
+  "description": "…",
+  "icon": "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/icon-512.png",
+  "version": "Latest",
+  "latestVersion": "Latest",
+  "downloadUrl": "#",
+  "repoUrl": "https://github.com/nekam13/skolni-planovac-md3",
+  "githubRepo": "nekam13/skolni-planovac-md3",
+  "releaseKeyword": "skolnicek",
+  "packageName": "cz.skolnicek.app",
+  "category": "Education",
+  "platform": "Android",
+  "size": "1.9 MB",
+  "author": "nekam13",
+  "screenshots": ["…"]
+}
+```
+
+`downloadUrl: "#"` znamená, že Orion má release dohledat sám z GitHubu. `releaseKeyword` musí odpovídat názvu APK assetu. Aktuální asset `skolnicek-1.0.0.apk` obsahuje `skolnicek`, takže filtr sedí.
+
+## Postup podání
+
+1. Ujisti se, že je commit s `assets/icon-512.png` a `assets/screenshots/` na `main` a že existuje release `v1.0.0` s assetem `skolnicek-1.0.0.apk`.
+2. Otevři [RookieEnough/Orion-Data](https://github.com/RookieEnough/Orion-Data), vytvoř fork a přidej objekt z `orion-store.json` do `apps.json`.
+3. Otevři pull request s názvem `Add Školníček` a v popisu uveď package name, odkaz na release a že jde o offline aplikaci bez internetového oprávnění.
+4. Orion Data po sloučení spustí `Build Data Plane` a záznam se objeví v katalogu. Klient Orion Store ho načte při dalším obnovení katalogu.
+5. Alternativně lze aplikaci podat přímo z klienta Orion Store přes formulář pro novou aplikaci.
+
+## Co musí release splňovat
+
+- Tag ve formátu `v1.0.0` a release není draft ani prerelease.
+- APK je univerzální (bez ABI splitů), podepsané release klíčem, ne debug klíčem.
+- Název assetu obsahuje `skolnicek` a koncovku `.apk`.
+- `versionName` a `versionCode` v APK odpovídají release.
+- Ikona a screenshoty jsou dostupné přes HTTPS a veřejné.
+- Aplikace neobsahuje trackery a nevyžaduje účet.
+
+## Ověření APK
+
+```sh
+sha256sum skolnicek-1.0.0.apk
+apksigner verify --print-certs skolnicek-1.0.0.apk
+aapt2 dump badging skolnicek-1.0.0.apk | head
+```
+
+Očekávané hodnoty:
+
+```text
+package: name='cz.skolnicek.app' versionCode='1' versionName='1.0.0'
+sdkVersion:'26'
+targetSdkVersion:'35'
+application-label:'Školníček'
+```
+
+## Oprávnění
+
+| Oprávnění | Proč |
+| --- | --- |
+| `POST_NOTIFICATIONS` | Upozornění před hodinou a před písemkou (Android 13+). |
+| `RECEIVE_BOOT_COMPLETED` | Obnovení naplánovaných upozornění po restartu. |
+| `WAKE_LOCK` | Dokončení práce WorkManageru na pozadí. |
+| `ACCESS_NETWORK_STATE` | WorkManager interně; aplikace síť nepoužívá. |
+| `FOREGROUND_SERVICE` | WorkManager interně pro spolehlivé naplánování. |
+
+Aplikace nemá oprávnění `INTERNET`. Synchronizace probíhá pouze přes soubor, který spravuje SyncUp/Syncthing.
+
+## Assety v repozitáři
+
+- `assets/icon-512.png` – 512 × 512, zdroj pro `icon` v katalogu.
+- `assets/screenshots/01-rozvrh.png` … `04-nastaveni.png` – reálné screenshoty z aplikace.
+- `assets/feature-graphic.png` – 1024 × 500, volitelné promo do release/README.

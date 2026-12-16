@@ -1,0 +1,23 @@
+{
+  "id": "skolnicek",
+  "name": "Školníček",
+  "description": "Školníček is an offline-first Czech school planner for Android. It combines a two-layer timetable with substitutions and practical lessons, holidays, bell times and custom lesson times, automatic double lessons, weighted grades 1–5 with minus and star, and an exam planner that snaps to the right lesson and moves with substitutions. Native Material 3 with dynamic color, local Room storage, JSON backup, and optional file sync through SyncUp/Syncthing. No accounts, no cloud, no trackers.",
+  "icon": "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/icon-512.png",
+  "version": "Latest",
+  "latestVersion": "Latest",
+  "downloadUrl": "#",
+  "repoUrl": "https://github.com/nekam13/skolni-planovac-md3",
+  "githubRepo": "nekam13/skolni-planovac-md3",
+  "releaseKeyword": "skolnicek",
+  "packageName": "cz.skolnicek.app",
+  "category": "Education",
+  "platform": "Android",
+  "size": "1.9 MB",
+  "author": "nekam13",
+  "screenshots": [
+    "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/screenshots/01-rozvrh.png",
+    "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/screenshots/02-pisemky.png",
+    "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/screenshots/03-znamky.png",
+    "https://raw.githubusercontent.com/nekam13/skolni-planovac-md3/main/assets/screenshots/04-nastaveni.png"
+  ]
+}

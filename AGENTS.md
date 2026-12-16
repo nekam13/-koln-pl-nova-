@@ -1,0 +1,44 @@
+# AGENTS.md
+
+## Projekt
+
+Nativní Android aplikace Školníček (`cz.skolnicek.app`). Kotlin, Jetpack Compose, Material 3, Room, DataStore, WorkManager. Původní webový prototyp je v `legacy-web/` a slouží jen jako reference chování a formátu dat.
+
+## Build a testy
+
+```sh
+export ANDROID_HOME=$HOME/android-sdk
+$HOME/gradle-8.9/bin/gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+```
+
+Wrapper `./gradlew` funguje, ale v tomto prostředí je spolehlivější lokální Gradle 8.9. SDK je v `local.properties`.
+
+## Klíčové invarianty
+
+- Výchozí rozvrh se nikdy nepřepisuje suplováním. Suplování je `DayException` vázaná na datum.
+- Dvojhodinovka se spojuje jen při stejné trojici předmět + učitel + místnost a navazujících slotech.
+- Známka `x-` má hodnotu `x + 0.5`; hvězdička `*` do průměru nevstupuje; váha je 1–10.
+- Písemka se po uložení znovu naváže na první hodinu předmětu v daný den. Po vložení známky dostane `gradeId` a zmizí z aktivních.
+- Barva předmětu je hash názvu, ne náhodná.
+- Vzorová data jsou označená v tabulce `demo_markers`. `clearDemoData()` smaže jen označené položky a ponechá uživatelská data. Zvonění se do markerů počítá, ale `demoPresent` se podle něj nevyhodnocuje.
+- Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`.
+- Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
+- Notifikace se plánují přes WorkManager; plánovač nesmí shodit aplikaci, když WorkManager není inicializovaný.
+
+## UI konvence
+
+- Žádné emoji. Pouze `Icons.Rounded.*` / `Icons.Outlined.*`.
+- Material 3 komponenty, české texty, číselné formátování s českou čárkou.
+- Přístupnost: každé ikonové tlačítko má `contentDescription`.
+- Obrazovky: `Rozvrh`, `Písemky`, `Známky`, `Nastavení` ve `NavigationBar`.
+
+## Testy
+
+`app/src/test` obsahuje JVM testy, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
+
+## Release a Orion Store
+
+- Release tag `v1.0.0`, asset `skolnicek-1.0.0.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
+- Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
+- APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

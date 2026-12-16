@@ -1,0 +1,159 @@
+package cz.skolnicek.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.LessonGroup
+import cz.skolnicek.app.data.model.Subject
+import cz.skolnicek.app.data.model.SubjectColors
+import cz.skolnicek.app.ui.theme.isDarkSurface
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LessonCard(
+    group: LessonGroup,
+    subject: Subject,
+    exams: List<Exam>,
+    dragState: DragDropState,
+    onClick: () -> Unit,
+) {
+    val lesson = group.lesson
+    val palette = SubjectColors.paletteFor(subject.name)
+    val dark = isDarkSurface()
+    val container = Color(if (dark) palette.darkContainer else palette.lightContainer)
+    val content = Color(if (dark) palette.darkContent else palette.lightContent)
+    val key = "lesson:${lesson.sourceId}"
+    val hovered = dragState.hoverKey == key
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .dropTarget(dragState, key)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (hovered) MaterialTheme.colorScheme.primaryContainer else container,
+        ),
+        border = when {
+            hovered -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            lesson.changed -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            else -> null
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.width(48.dp)) {
+                Text(
+                    lesson.start,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = content,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    group.end,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = content.copy(alpha = 0.7f),
+                )
+            }
+            SubjectMark(subject)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        subject.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = content,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (group.combined) {
+                        Tag("dvojhodinovka", container = MaterialTheme.colorScheme.secondaryContainer)
+                    }
+                }
+                Text(
+                    text = "${lesson.teacher.ifBlank { "Učitel není zadán" }} · " +
+                        if (group.combined) "Hodiny ${lesson.slot}–${group.secondSlot}" else "Hodina ${lesson.slot}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content.copy(alpha = 0.85f),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    if (lesson.dropped) {
+                        Tag(
+                            "Odpadá",
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    if (lesson.changed && !lesson.dropped) Tag("Změna")
+                    if (lesson.note.isNotBlank()) {
+                        Tag(
+                            lesson.note,
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                    Text(
+                        lesson.room.ifBlank { "Bez místnosti" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = content.copy(alpha = 0.75f),
+                    )
+                }
+                exams.forEach { exam ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = content,
+                            modifier = Modifier.width(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            exam.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = content,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            DragHandle(
+                state = dragState,
+                item = DragItem(DragKind.LESSON, lesson.sourceId, subject.name),
+            )
+        }
+    }
+}

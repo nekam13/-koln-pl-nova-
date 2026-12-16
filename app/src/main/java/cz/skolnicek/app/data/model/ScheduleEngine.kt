@@ -1,0 +1,196 @@
+package cz.skolnicek.app.data.model
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+object ScheduleEngine {
+
+    val czechLocale: Locale = Locale.forLanguageTag("cs-CZ")
+
+    private val dayNamesShort = listOf("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
+    private val dayNamesFull = listOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Nedělí")
+    private val dayNamesGenitive = listOf("pondělí", "úterý", "středy", "čtvrtka", "pátku", "soboty", "neděle")
+
+    fun shortDay(dayOfWeek: Int): String = dayNamesShort[(dayOfWeek - 1).coerceIn(0, 6)]
+    fun fullDay(dayOfWeek: Int): String = dayNamesFull[(dayOfWeek - 1).coerceIn(0, 6)]
+    fun genitiveDay(dayOfWeek: Int): String = dayNamesGenitive[(dayOfWeek - 1).coerceIn(0, 6)]
+
+    fun isWeekend(date: LocalDate): Boolean = date.dayOfWeek.value > 5
+
+    fun isSchoolDay(date: LocalDate): Boolean = !isWeekend(date)
+
+    fun parseDate(value: String): LocalDate? = try {
+        LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE)
+    } catch (_: Exception) {
+        null
+    }
+
+    fun parseTime(value: String): LocalTime? = try {
+        LocalTime.parse(value, DateTimeFormatter.ofPattern("HH:mm"))
+    } catch (_: Exception) {
+        null
+    }
+
+    fun minutesOfDay(value: String): Int {
+        val time = parseTime(value) ?: return Int.MAX_VALUE
+        return time.hour * 60 + time.minute
+    }
+
+    fun dateTime(date: LocalDate, time: String): java.time.LocalDateTime? {
+        val parsed = parseTime(time) ?: return null
+        return date.atTime(parsed)
+    }
+
+    fun formattedDate(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("d. MMMM yyyy", czechLocale))
+
+    fun formattedDateShort(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("d. M. yyyy", czechLocale))
+
+    fun monthYear(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("LLLL yyyy", czechLocale))
+
+    fun weekdayAndDate(date: LocalDate): String =
+        "${genitiveDay(date.dayOfWeek.value)} ${date.format(DateTimeFormatter.ofPattern("d. MMMM", czechLocale))}"
+
+    fun weekStart(date: LocalDate): LocalDate = date.minusDays((date.dayOfWeek.value - 1).toLong())
+
+    fun weekDates(start: LocalDate): List<LocalDate> = (0L..6L).map { start.plusDays(it) }
+
+    fun holidayFor(state: AppState, date: LocalDate): Holiday? {
+        val iso = date.toString()
+        return state.holidays.firstOrNull { it.from <= iso && it.to >= iso }
+    }
+
+    fun scheduleForDate(state: AppState, date: LocalDate): DaySchedule {
+        val holiday = holidayFor(state, date)
+        if (holiday != null) return DaySchedule(holiday, emptyList())
+        val weekday = date.dayOfWeek.value
+        if (weekday > 5) return DaySchedule(null, emptyList())
+
+        val lessons = state.schedule
+            .filter { it.weekday == weekday }
+            .map { it.toResolved() }
+            .toMutableList()
+
+        val exception = state.exceptions.firstOrNull { it.date == date.toString() }
+        exception?.lessons?.forEach { change ->
+            if (change.extra) {
+                val id = change.id ?: return@forEach
+                lessons += ResolvedLesson(
+                    id = id,
+                    sourceId = id,
+                    subjectId = change.subjectId.orEmpty(),
+                    slot = change.slot ?: 0,
+                    teacher = change.teacher.orEmpty(),
+                    room = change.room.orEmpty(),
+                    start = change.start.orEmpty(),
+                    end = change.end.orEmpty(),
+                    note = change.note.orEmpty(),
+                    dropped = change.dropped,
+                    changed = true,
+                    extra = true,
+                )
+            } else {
+                val index = lessons.indexOfFirst { it.sourceId == change.sourceId }
+                if (index < 0) return@forEach
+                val target = lessons[index]
+                lessons[index] = target.copy(
+                    subjectId = change.subjectId ?: target.subjectId,
+                    slot = change.slot ?: target.slot,
+                    teacher = change.teacher ?: target.teacher,
+                    room = change.room ?: target.room,
+                    start = change.start ?: target.start,
+                    end = change.end ?: target.end,
+                    note = change.note ?: target.note,
+                    dropped = change.dropped,
+                    changed = true,
+                )
+            }
+        }
+        return DaySchedule(null, lessons.sortedWith(compareBy({ it.start }, { it.slot })))
+    }
+
+    fun lessonsForDate(state: AppState, date: LocalDate): List<ResolvedLesson> =
+        scheduleForDate(state, date).lessons
+
+    /** Výchozí rozvrh bez volna a bez suplování (pro náhled „běžného“ dne). */
+    fun baseLessons(state: AppState, weekday: Int): List<ResolvedLesson> =
+        state.schedule.filter { it.weekday == weekday }
+            .map { it.toResolved() }
+            .sortedWith(compareBy({ it.start }, { it.slot }))
+
+    fun findLesson(state: AppState, date: LocalDate, key: String): ResolvedLesson? =
+        lessonsForDate(state, date).firstOrNull { it.sourceId == key || it.id == key }
+
+    fun attachExams(state: AppState, date: LocalDate): List<AttachedExam> {
+        val iso = date.toString()
+        val lessons = lessonsForDate(state, date).filter { !it.dropped }
+        return state.exams
+            .filter { it.date == iso && it.gradeId == null }
+            .map { exam -> AttachedExam(exam, lessonForExam(exam, lessons)) }
+            .sortedBy { it.exam.title.lowercase(czechLocale) }
+    }
+
+    fun lessonForExam(exam: Exam, lessons: List<ResolvedLesson>): ResolvedLesson? {
+        val lessonId = exam.lessonId
+        return if (lessonId != null) {
+            lessons.firstOrNull { it.id == lessonId || it.sourceId == lessonId }
+        } else {
+            lessons.firstOrNull { it.subjectId == exam.subjectId }
+        }
+    }
+
+    fun groupLessons(lessons: List<ResolvedLesson>): List<LessonGroup> {
+        val groups = mutableListOf<LessonGroup>()
+        var index = 0
+        while (index < lessons.size) {
+            val first = lessons[index]
+            val second = lessons.getOrNull(index + 1)
+            val combines = second != null &&
+                !first.dropped && !second.dropped &&
+                first.slot + 1 == second.slot &&
+                first.subjectId == second.subjectId &&
+                first.teacher == second.teacher &&
+                first.room == second.room &&
+                first.end <= second.start
+            if (combines && second != null) {
+                groups += LessonGroup(
+                    lesson = first,
+                    end = second.end,
+                    combined = true,
+                    combinedIds = listOf(first.sourceId, second.sourceId),
+                    secondSlot = second.slot,
+                )
+                index += 2
+            } else {
+                groups += LessonGroup(
+                    lesson = first,
+                    end = first.end,
+                    combined = false,
+                    combinedIds = listOf(first.sourceId),
+                    secondSlot = null,
+                )
+                index += 1
+            }
+        }
+        return groups
+    }
+
+    fun Lesson.toResolved(): ResolvedLesson = ResolvedLesson(
+        id = id,
+        sourceId = id,
+        subjectId = subjectId,
+        slot = slot,
+        teacher = teacher,
+        room = room,
+        start = start,
+        end = end,
+        note = "",
+        dropped = false,
+        changed = false,
+        extra = false,
+    )
+}

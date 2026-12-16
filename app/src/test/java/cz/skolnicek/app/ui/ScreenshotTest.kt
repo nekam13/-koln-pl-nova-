@@ -1,0 +1,64 @@
+package cz.skolnicek.app.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.skolnicek.app.MainActivity
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
+class ScreenshotTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun waitForText(text: String) {
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        val width = view.width.takeIf { it > 0 } ?: 1080
+        val height = view.height.takeIf { it > 0 } ?: 2340
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val dir = File("build/screenshots").apply { mkdirs() }
+        FileOutputStream(File(dir, "$name.png")).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    @Test
+    fun captureStoreScreenshots() {
+        waitForText("Tvůj rozvrh")
+        capture("01-rozvrh")
+
+        compose.onNodeWithText("Písemky").performClick()
+        waitForText("Čeká tě")
+        capture("02-pisemky")
+
+        compose.onNodeWithText("Známky").performClick()
+        waitForText("Celkový průměr")
+        capture("03-znamky")
+
+        compose.onNodeWithText("Nastavení").performClick()
+        waitForText("Synchronizace zařízení")
+        capture("04-nastaveni")
+
+    }
+}

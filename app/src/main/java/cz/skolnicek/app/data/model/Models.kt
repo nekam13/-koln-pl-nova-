@@ -1,0 +1,166 @@
+package cz.skolnicek.app.data.model
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Doménový model. Názvy polí a struktura JSONu zůstávají shodné s webovým
+ * prototypem (verze 1), aby šla data importovat a synchronizovat oběma směry.
+ */
+@Serializable
+data class Subject(
+    val id: String,
+    val name: String,
+    val abbr: String,
+)
+
+@Serializable
+data class Lesson(
+    val id: String,
+    val weekday: Int,
+    val slot: Int,
+    val subjectId: String,
+    val teacher: String = "",
+    val room: String = "",
+    val start: String,
+    val end: String,
+)
+
+@Serializable
+data class LessonChange(
+    val id: String? = null,
+    val sourceId: String? = null,
+    val extra: Boolean = false,
+    val subjectId: String? = null,
+    val slot: Int? = null,
+    val teacher: String? = null,
+    val room: String? = null,
+    val start: String? = null,
+    val end: String? = null,
+    val note: String? = null,
+    val dropped: Boolean = false,
+)
+
+@Serializable
+data class DayException(
+    val date: String,
+    val lessons: List<LessonChange> = emptyList(),
+)
+
+@Serializable
+data class Holiday(
+    val name: String,
+    val from: String,
+    val to: String,
+)
+
+@Serializable
+data class Grade(
+    val id: String,
+    val subjectId: String,
+    val value: String,
+    val weight: Int,
+    val star: Boolean = false,
+    val date: String = "",
+)
+
+@Serializable
+data class Exam(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val subjectId: String,
+    val date: String,
+    val lessonId: String? = null,
+    val gradeId: String? = null,
+)
+
+@Serializable
+data class Bell(
+    val slot: Int,
+    val start: String,
+    val end: String,
+)
+
+@Serializable
+data class NotificationSettings(
+    val enabled: Boolean = false,
+    val lessonLead: Int = 5,
+    val testReminderHour: Int = 18,
+)
+
+@Serializable
+data class AppSettings(
+    val schoolYearEnd: String = "",
+    val bells: List<Bell> = emptyList(),
+    val notifications: NotificationSettings = NotificationSettings(),
+)
+
+@Serializable
+data class AppState(
+    val version: Int = 1,
+    val subjects: List<Subject> = emptyList(),
+    val schedule: List<Lesson> = emptyList(),
+    val exceptions: List<DayException> = emptyList(),
+    val holidays: List<Holiday> = emptyList(),
+    val grades: List<Grade> = emptyList(),
+    val exams: List<Exam> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val updatedAt: String? = null,
+    val revision: Long = 0L,
+) {
+    val isEmpty: Boolean
+        get() = subjects.isEmpty() && schedule.isEmpty() && grades.isEmpty() &&
+            exams.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
+
+    fun subject(subjectId: String): Subject =
+        subjects.firstOrNull { it.id == subjectId }
+            ?: Subject(id = subjectId, name = "Neznámý předmět", abbr = "?")
+
+    fun subjectName(subjectId: String): String = subject(subjectId).name
+}
+
+/** Hodina po složení výchozího rozvrhu, suplování a mimořádných hodin. */
+data class ResolvedLesson(
+    val id: String,
+    val sourceId: String,
+    val subjectId: String,
+    val slot: Int,
+    val teacher: String,
+    val room: String,
+    val start: String,
+    val end: String,
+    val note: String = "",
+    val dropped: Boolean = false,
+    val changed: Boolean = false,
+    val extra: Boolean = false,
+) {
+    val isPractice: Boolean get() = note.isNotBlank()
+}
+
+data class DaySchedule(
+    val holiday: Holiday?,
+    val lessons: List<ResolvedLesson>,
+)
+
+data class AttachedExam(
+    val exam: Exam,
+    val lesson: ResolvedLesson?,
+)
+
+data class LessonGroup(
+    val lesson: ResolvedLesson,
+    val end: String,
+    val combined: Boolean,
+    val combinedIds: List<String>,
+    val secondSlot: Int?,
+)
+
+data class SubjectPalette(
+    val hue: Int,
+    val lightContainer: Int,
+    val lightContent: Int,
+    val darkContainer: Int,
+    val darkContent: Int,
+    val lightAccent: Int,
+    val darkAccent: Int,
+)

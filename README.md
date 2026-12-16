@@ -1,25 +1,137 @@
 # Školníček
 
-Offline-first český školní plánovač pro rozvrh, písemky a známky. Aplikace běží bez závislostí a uchovává data v IndexedDB s místní záložní kopií v localStorage.
+Nativní česká aplikace pro Android pro rozvrh, suplování, známky a písemky. Postavená na Kotlinu, Jetpack Compose a Material Design 3. Funguje offline, data drží v místní Room databázi a umí se synchronizovat přes JSON soubor ve složce SyncUp (Syncthing).
 
-## Spuštění
+Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční implementace a zdroj formátu dat.
 
-Vyžaduje Python 3 a moderní prohlížeč. V kořenové složce spusť:
+<p align="center">
+  <img src="assets/feature-graphic.png" alt="Školníček – rozvrh, známky a písemky offline" width="100%">
+</p>
 
-```sh
-npm start
-```
-
-Otevři <http://localhost:4173>. Service worker a instalace PWA fungují na localhostu nebo přes HTTPS. Základní datové výpočty ověříš příkazem `npm test`.
+<p align="center">
+  <a href="https://github.com/nekam13/skolni-planovac-md3/releases/latest"><strong>Stáhnout APK</strong></a>
+  ·
+  <a href="orion-store.json">Katalogový záznam pro Orion Store</a>
+  ·
+  <a href="docs/ORION_STORE.md">Jak publikovat v Orion Store</a>
+</p>
 
 ## Co aplikace umí
 
-- Týdenní minikalendář, denní rozvrh, dvojhodinovky, editor výchozího rozvrhu a denní úpravy nebo mimořádné hodiny.
-- Předměty, známky s váhou 1–10, vážené průměry a hvězdičky bez vlivu na výpočet.
-- Písemky navázané na hodiny; přetažení mezi dny/hodinami myší i dotykem a uzavření známkou.
-- Volno a prázdniny, nastavitelné zvonění, export a obnova JSON zálohy.
-- Upozornění v době, kdy je aplikace otevřená; prohlížeč musí mít povolené notifikace.
-- Jednorázový přenos zálohy pomocí kódu a sledování JSON souboru v prohlížečích s File System Access API. Jinak použij stažení a import.
-- Ukázková data lze kdykoliv obnovit v Nastavení.
+### Rozvrh
+- Týdenní minikalendář (Po–Ne) s posunem po týdnech, tlačítkem `Dnes` a zvýrazněním vybraného dne.
+- Výchozí rozvrh pro Po–Pá platný do konce školního roku.
+- Volno a prázdniny, které pro daný den skryjí výuku. Výchozí rozvrh se přitom nikdy nepřepisuje.
+- Suplování a praktika v detailu hodiny: změna předmětu, učitele, místnosti, času i zrušení hodiny. Změna platí jen pro vybraný den.
+- Automatické dvojhodinovky: dvě po sobě jdoucí hodiny se stejným předmětem, učitelem a místností se spojí a skryje se mezi nimi přestávka.
+- Přetahování prstem: hodinu lze přesunout na jinou hodinu dne, písemku na jiný den nebo k jiné hodině a v editoru výchozího rozvrhu lze přehazovat pořadí hodin.
+- Zvonění a volné časování: časy všech devíti hodin se nastavují na jednom místě, každá hodina nebo praktikum může mít vlastní čas.
 
-Data jsou uložená v zařízení. Párování a synchronizace přes Syncthing používají přenášený JSON soubor; aplikace neprovozuje vlastní synchronizační server. Prohlížečová upozornění se plánují pouze při otevřené aplikaci.
+### Známky
+- Známky `1` až `5` včetně mínus (`1-` až `4-`), kde mínus znamená `+0,5` stupně.
+- Volitelná hvězdička `*`, která se zobrazí u známky, ale neovlivní průměr.
+- Váha `1` až `10` a automatický vážený průměr pro každý předmět i celkově.
+- Barva předmětu se deterministicky počítá hashem z celého názvu, takže je vždy stejná a čitelná v light i dark režimu.
+
+### Písemky
+- Písemka se váže k předmětu a datu. Automaticky se přichytí k hodině daného předmětu v daný den.
+- Při suplování se vazba dynamicky přepočítá. Když předmět ten den nemá hodinu, aplikace to jasně označí.
+- Po zadání známky se známka zapíše k předmětu a písemka se přesune mezi dokončené.
+- Dvoufázové připomenutí: o předcházejícím víkendu a znovu den předem.
+
+### Upozornění
+- Nativní Android notifikace s runtime oprávněním `POST_NOTIFICATIONS` na Androidu 13+.
+- Připomenutí před každou hodinou podle nastaveného předstihu. Respektuje volno, suplování i odpadlé hodiny.
+- Plánování běží na pozadí přes WorkManager, takže upozornění dorazí i při zavřené aplikaci. Po změně rozvrhu, suplování, volna nebo písemek se plán přepočítá.
+
+### Synchronizace a záloha
+- Primární úložiště je Room databáze v zařízení.
+- V Nastavení → Synchronizace lze vybrat JSON soubor nebo celou složku spravovanou SyncUpem přes Storage Access Framework. Oprávnění se ukládá trvale (`takePersistableUriPermission`).
+- Změny se do souboru zapisují s debounce a zámkem proti souběžnému zápisu. Když SyncUp stáhne novější soubor z jiného zařízení, aplikace ho načte.
+- Konflikty se řeší podle časového razítka `updatedAt` a revize. Stav synchronizace je vidět v Nastavení: *Připojeno k souboru*, *Synchronizováno*, *Čeká na změnu*, *Konflikt*, *Chyba přístupu k souboru*, *Pouze lokálně*.
+- Export a import čitelné JSON zálohy, párovací kód pro jednorázový přenos mezi zařízeními.
+
+### Vzhled a data
+- Material 3 s dynamickými barvami Material You na Androidu 12+. Na starších verzích se použije neutrální modro-zelená paleta.
+- Volba režimu motivu (Systém / Světlý / Tmavý) a akcentové barvy.
+- Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
+- Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
+- Tlačítko **Smazat vše** provede úplný reset.
+
+## Obrazovky
+
+| Rozvrh | Písemky |
+| --- | --- |
+| ![Rozvrh](assets/screenshots/01-rozvrh.png) | ![Písemky](assets/screenshots/02-pisemky.png) |
+
+| Známky | Nastavení |
+| --- | --- |
+| ![Známky](assets/screenshots/03-znamky.png) | ![Nastavení](assets/screenshots/04-nastaveni.png) |
+
+## Architektura
+
+```
+app/src/main/java/cz/skolnicek/app/
+├── MainActivity.kt, SkolnicekApp.kt, AppContainer.kt
+├── data/
+│   ├── model/        # doménové modely, výpočty, barvy, zálohy, vzorová data
+│   ├── db/           # Room entity, DAO a databáze
+│   ├── prefs/        # DataStore (motiv, synchronizace, notifikace)
+│   ├── repo/         # AppRepository – jediný zdroj pravdy
+│   └── sync/         # SyncManager – JSON soubor, konflikty, SAF
+├── notify/           # kanály, plánovač, WorkManager workery
+├── ui/
+│   ├── theme/        # Material 3 téma a dynamické barvy
+│   ├── components/   # karty, kalendář, přetahování, dialogy
+│   ├── dialogs/      # editory hodin, písemek, známek, předmětů, zvonění
+│   ├── screens/      # Rozvrh, Písemky, Známky, Nastavení
+│   ├── AppRoot.kt    # spodní navigace a snackbary
+│   └── MainViewModel.kt
+└── util/Czech.kt     # české skloňování a formátování
+```
+
+Tok dat: Compose obrazovky → `MainViewModel` → `AppRepository` → Room. Repository po každé změně zvýší revizi, uloží `updatedAt`, upozorní `SyncManager` a přepočítá notifikace. UI odebírá `StateFlow<UiState>`.
+
+## Formát dat
+
+JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays`, `grades`, `exams` a `settings` (konec školního roku, zvonění, notifikace). Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy a existenci předmětů.
+
+## Sestavení
+
+Požadavky: JDK 17 nebo 21, Android SDK s platformou 35 a build-tools 35.
+
+```sh
+# debug APK
+./gradlew :app:assembleDebug
+
+# release APK (podepsaný, pokud existuje keystore.properties)
+./gradlew :app:assembleRelease
+
+# unit testy a Compose smoke testy
+./gradlew :app:testDebugUnitTest
+```
+
+Výstup: `app/build/outputs/apk/release/app-release.apk`.
+
+Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Bez tohoto souboru se použije debug podpis. Soubor ani keystore nejsou v repozitáři.
+
+## Testy
+
+- 60 JVM testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek na hodiny a chování při volnu.
+
+## Orion Store
+
+Aplikace je připravená k zařazení do [Orion Store](https://github.com/RookieEnough/Orion-Store). Repozitář obsahuje:
+
+- [`orion-store.json`](orion-store.json) – hotový záznam do katalogu `apps.json`.
+- [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
+- `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
+
+Release musí mít tag `v1.0.0` a asset `skolnicek-1.0.0.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
+
+## Omezení
+
+- Aplikace neobsahuje vlastní server ani cloud. Synchronizace stojí na souboru, který přenáší SyncUp/Syncthing.
+- Upozornění plánuje systém. Přesný čas doručení může ovlivnit úsporný režim baterie.
+- Repozitář neobsahuje emulátor; APK je ověřené sestavením, jednotkovými testy, Robolectric testy a Compose testy.

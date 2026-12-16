@@ -1,0 +1,411 @@
+package cz.skolnicek.app.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.documentfile.provider.DocumentFile
+import cz.skolnicek.app.SkolnicekApp
+import cz.skolnicek.app.data.model.AppState
+import cz.skolnicek.app.data.model.BackupCodec
+import cz.skolnicek.app.data.model.BackupValidation
+import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Grade
+import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.Lesson
+import cz.skolnicek.app.data.model.LessonChange
+import cz.skolnicek.app.data.model.NotificationSettings
+import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.Subject
+import cz.skolnicek.app.data.prefs.AccentChoice
+import cz.skolnicek.app.data.prefs.ThemeMode
+import cz.skolnicek.app.data.prefs.UserSettings
+import cz.skolnicek.app.data.sync.SyncResult
+import cz.skolnicek.app.data.sync.SyncStatus
+import cz.skolnicek.app.notify.Notifications
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+import kotlin.random.Random
+
+data class UiState(
+    val state: AppState = AppState(),
+    val demoPresent: Boolean = false,
+    val settings: UserSettings = UserSettings(),
+    val syncStatus: SyncStatus = SyncStatus(),
+    val selectedDate: LocalDate = LocalDate.now(),
+    val weekStart: LocalDate = ScheduleEngine.weekStart(LocalDate.now()),
+    val showHolidaySchedule: Boolean = false,
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val container = (application as SkolnicekApp).container
+    private val repository = container.repository
+    private val prefs = container.prefs
+    private val syncManager = container.syncManager
+    private val appContext = application.applicationContext
+
+    private val _selectedDate = MutableStateFlow(LocalDate.now())
+    private val _weekStart = MutableStateFlow(ScheduleEngine.weekStart(LocalDate.now()))
+    private val _showHolidaySchedule = MutableStateFlow(false)
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    var requestNotificationPermission: (() -> Unit)? = null
+
+    val uiState: StateFlow<UiState> = combine(
+        repository.state,
+        repository.demoPresent,
+        prefs.settings,
+        syncManager.status,
+        combine(_selectedDate, _weekStart, _showHolidaySchedule) { date, week, show ->
+            Triple(date, week, show)
+        },
+    ) { state, demo, settings, sync, (date, week, show) ->
+        UiState(
+            state = state,
+            demoPresent = demo,
+            settings = settings,
+            syncStatus = sync,
+            selectedDate = date,
+            weekStart = week,
+            showHolidaySchedule = show,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = UiState(state = repository.state.value),
+    )
+
+    // ------------------------------------------------------------------ navigace v kalendáři
+
+    fun selectDate(date: LocalDate) {
+        _selectedDate.value = date
+        _showHolidaySchedule.value = false
+    }
+
+    fun today() {
+        val now = LocalDate.now()
+        _selectedDate.value = now
+        _weekStart.value = ScheduleEngine.weekStart(now)
+        _showHolidaySchedule.value = false
+    }
+
+    fun previousWeek() = shiftWeek(-7)
+
+    fun nextWeek() = shiftWeek(7)
+
+    private fun shiftWeek(days: Long) {
+        val newStart = _weekStart.value.plusDays(days)
+        val offset = ChronoUnit.DAYS.between(newStart, _selectedDate.value).coerceAtLeast(0)
+        _weekStart.value = newStart
+        _selectedDate.value = newStart.plusDays(offset)
+        _showHolidaySchedule.value = false
+    }
+
+    fun showNormalSchedule() {
+        _showHolidaySchedule.value = true
+    }
+
+    // ------------------------------------------------------------------ písemky
+
+    fun saveExam(exam: Exam) = action {
+        repository.saveExam(exam)
+        val saved = repository.state.value.exams.firstOrNull { it.id == exam.id }
+        if (saved?.lessonId != null) "Písemka je navázaná na hodinu." else "Písemka uložena · předmět ten den nemá hodinu."
+    }
+
+    fun deleteExam(examId: String) = action {
+        repository.deleteExam(examId)
+        "Písemka smazána."
+    }
+
+    fun finishExam(exam: Exam, grade: Grade) = action {
+        repository.finishExam(exam.id, grade)
+        "Písemka uzavřena a známka připsána."
+    }
+
+    // ------------------------------------------------------------------ známky a předměty
+
+    fun saveGrade(grade: Grade) = action {
+        repository.saveGrade(grade)
+        "Známka přidána."
+    }
+
+    fun deleteGrade(gradeId: String) = action {
+        repository.deleteGrade(gradeId)
+        "Známka smazána."
+    }
+
+    fun saveSubject(subject: Subject) = action {
+        val exists = repository.state.value.subjects.any { it.id == subject.id }
+        repository.saveSubject(subject)
+        if (exists) "Předmět upraven." else "Předmět přidán."
+    }
+
+    fun deleteSubject(subject: Subject) = action {
+        repository.deleteSubject(subject.id)
+        "Předmět a jeho data byla smazána."
+    }
+
+    // ------------------------------------------------------------------ rozvrh
+
+    fun saveLessonChange(date: LocalDate, change: LessonChange, extra: Boolean) = action {
+        repository.saveLessonChange(date, change, extra)
+        if (extra) "Mimořádná hodina přidána." else "Změna platí jen pro tento den."
+    }
+
+    fun resetLessonChange(date: LocalDate, sourceId: String) = action {
+        repository.resetLessonChange(date, sourceId)
+        "Hodina je zpět ve výchozím stavu."
+    }
+
+    fun deleteExtraLesson(date: LocalDate, extraId: String) = action {
+        repository.deleteExtraLesson(date, extraId)
+        "Mimořádná hodina smazána."
+    }
+
+    fun saveDefaultDay(weekday: Int, lessons: List<Lesson>) = action {
+        repository.saveDefaultDay(weekday, lessons)
+        "Výchozí rozvrh uložen."
+    }
+
+    fun moveLesson(date: LocalDate, sourceId: String, targetId: String) = action {
+        repository.moveLesson(date, sourceId, targetId)
+        "Hodina přesunuta jen pro tento den."
+    }
+
+    fun moveExam(examId: String, date: LocalDate, lessonKey: String? = null) = action {
+        repository.moveExam(examId, date, lessonKey)
+        val exam = repository.state.value.exams.firstOrNull { it.id == examId }
+        if (exam?.lessonId != null) "Písemka přesunuta k vyučovací hodině." else "Písemka přesunuta, ale předmět ten den nemá hodinu."
+    }
+
+    // ------------------------------------------------------------------ volno a nastavení
+
+    fun addHoliday(holiday: Holiday) = action {
+        if (holiday.from > holiday.to) {
+            "Datum „od“ nemůže být po datu „do“."
+        } else {
+            repository.addHoliday(holiday)
+            "Volno přidáno do kalendáře."
+        }
+    }
+
+    fun deleteHoliday(holiday: Holiday) = action {
+        repository.deleteHoliday(holiday)
+        "Volno odstraněno."
+    }
+
+    fun saveSchoolSettings(schoolYearEnd: String, bells: List<cz.skolnicek.app.data.model.Bell>) = action {
+        repository.saveSchoolSettings(schoolYearEnd, bells)
+        "Nastavení zvonění uloženo."
+    }
+
+    fun setNotifications(enabled: Boolean, lead: Int, hour: Int) = action {
+        repository.saveNotifications(
+            NotificationSettings(
+                enabled = enabled,
+                lessonLead = lead.coerceIn(0, 60),
+                testReminderHour = hour.coerceIn(0, 23),
+            ),
+        )
+        if (enabled) {
+            if (!Notifications.hasPermission(appContext)) requestNotificationPermission?.invoke()
+            "Upozornění uložena."
+        } else {
+            "Upozornění vypnuta."
+        }
+    }
+
+    fun onNotificationPermission(granted: Boolean) {
+        viewModelScope.launch {
+            prefs.markNotificationsAsked()
+            if (granted) {
+                _messages.emit("Upozornění jsou povolena.")
+            } else {
+                repository.saveNotifications(
+                    repository.state.value.settings.notifications.copy(enabled = false),
+                )
+                _messages.emit("Bez povolení systém nedovolí upozornění zobrazit.")
+            }
+        }
+    }
+
+    fun testNotification() {
+        if (!Notifications.hasPermission(appContext)) {
+            requestNotificationPermission?.invoke()
+            viewModelScope.launch { _messages.emit("Nejprve povol upozornění.") }
+            return
+        }
+        Notifications.post(
+            appContext,
+            Notifications.CHANNEL_LESSONS,
+            "test-${System.currentTimeMillis()}",
+            appContext.getString(cz.skolnicek.app.R.string.notification_test_title),
+            appContext.getString(cz.skolnicek.app.R.string.notification_test_body),
+        )
+        viewModelScope.launch { _messages.emit("Zkušební upozornění odesláno.") }
+    }
+
+    // ------------------------------------------------------------------ vzorová data
+
+    fun clearDemo() = action {
+        repository.clearDemoData()
+        "Vzorová data smazána. Máš čistý prostor pro vlastní rozvrh."
+    }
+
+    fun resetAll() = action {
+        repository.resetAll()
+        "Všechna data byla smazána."
+    }
+
+    fun seedDemo() = action {
+        repository.seedDemoData()
+        "Ukázková data jsou připravena."
+    }
+
+    // ------------------------------------------------------------------ vzhled
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setAccent(accent: AccentChoice) {
+        viewModelScope.launch { prefs.setAccent(accent) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { prefs.setDynamicColor(enabled) }
+    }
+
+    // ------------------------------------------------------------------ soubory
+
+    fun exportBackup(uri: Uri) = action {
+        val text = BackupCodec.encode(repository.state.value)
+        writeText(uri, text)
+        "Záloha uložena."
+    }
+
+    fun importBackup(uri: Uri) = action {
+        val text = readText(uri)
+        when (val result = BackupCodec.validate(text)) {
+            is BackupValidation.Valid -> {
+                repository.importState(result.state)
+                "Záloha byla úspěšně obnovena."
+            }
+            is BackupValidation.Invalid -> "Import se nezdařil: ${result.errors.first()}"
+        }
+    }
+
+    fun exportPairing(uri: Uri, code: String) = action {
+        val base = Json.parseToJsonElement(BackupCodec.encode(repository.state.value)).jsonObject
+        val withCode = JsonObject(base + ("pairingCode" to JsonPrimitive(code)))
+        writeText(uri, Json.encodeToString(JsonObject.serializer(), withCode))
+        "Párovací soubor uložen."
+    }
+
+    fun importPairing(uri: Uri, code: String) = action {
+        val text = readText(uri)
+        val element = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+        val fileCode = (element?.get("pairingCode") as? JsonPrimitive)?.content
+        when {
+            fileCode == null -> "Vybraný soubor neobsahuje párovací kód."
+            fileCode != code -> "Párovací kód nesouhlasí s vybraným souborem."
+            else -> when (val result = BackupCodec.validate(text)) {
+                is BackupValidation.Valid -> {
+                    repository.importState(result.state)
+                    "Data z druhého zařízení byla načtena."
+                }
+                is BackupValidation.Invalid -> "Import se nezdařil: ${result.errors.first()}"
+            }
+        }
+    }
+
+    fun newPairingCode(): String = Random.nextInt(100_000, 1_000_000).toString()
+
+    // ------------------------------------------------------------------ synchronizace
+
+    fun attachSyncDocument(uri: Uri) = action {
+        val name = DocumentFile.fromSingleUri(appContext, uri)?.name ?: uri.lastPathSegment
+        syncManager.attachDocument(uri, name)
+        syncMessage(syncManager.status.value)
+    }
+
+    fun attachSyncFolder(uri: Uri) = action {
+        syncManager.attachFolder(uri)
+        syncMessage(syncManager.status.value)
+    }
+
+    fun disconnectSync() = action {
+        syncManager.disconnect()
+        "Synchronizace odpojena. Data zůstávají jen v tomto zařízení."
+    }
+
+    fun syncNow() = action {
+        val result = syncManager.sync(manual = true)
+        syncMessage(syncManager.status.value, result)
+    }
+
+    fun keepLocal() = action {
+        syncManager.sync(manual = true, preferLocal = true)
+        "Data z tohoto zařízení byla zapsána do souboru."
+    }
+
+    fun loadRemote() = action {
+        syncManager.applyRemoteManually()
+        "Načtena data ze sdíleného souboru."
+    }
+
+    private fun syncMessage(status: SyncStatus, result: SyncResult? = null): String = when {
+        result == SyncResult.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
+        status.state == cz.skolnicek.app.data.sync.SyncState.ERROR -> status.message ?: "Se souborem se nepodařilo pracovat."
+        status.state == cz.skolnicek.app.data.sync.SyncState.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
+        status.state == cz.skolnicek.app.data.sync.SyncState.LOCAL_ONLY -> "Nejprve vyber soubor nebo složku pro synchronizaci."
+        else -> "Synchronizováno."
+    }
+
+    // ------------------------------------------------------------------ pomocné
+
+    private fun action(block: suspend () -> String?) {
+        viewModelScope.launch {
+            try {
+                block()?.let { _messages.emit(it) }
+            } catch (error: Exception) {
+                _messages.emit(error.message ?: "Akci se nepodařilo dokončit.")
+            }
+        }
+    }
+
+    private suspend fun readText(uri: Uri): String = withContext(Dispatchers.IO) {
+        appContext.contentResolver.openInputStream(uri)?.use {
+            it.readBytes().toString(Charsets.UTF_8)
+        } ?: throw IllegalStateException("Soubor nelze přečíst.")
+    }
+
+    private suspend fun writeText(uri: Uri, text: String) = withContext(Dispatchers.IO) {
+        val stream = appContext.contentResolver.openOutputStream(uri, "wt")
+            ?: appContext.contentResolver.openOutputStream(uri, "w")
+            ?: throw IllegalStateException("Soubor nelze otevřít pro zápis.")
+        stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+    }
+
+    fun newId(): String = UUID.randomUUID().toString()
+}

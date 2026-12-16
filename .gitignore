@@ -1,0 +1,17 @@
+/build/
+/app/build/
+.gradle/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+.agent_tmp/
+
+# lokální podpis a SDK
+keystore/
+keystore.properties
+.kotlin/

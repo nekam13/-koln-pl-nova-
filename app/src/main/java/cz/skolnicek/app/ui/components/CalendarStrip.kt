@@ -1,0 +1,127 @@
+package cz.skolnicek.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.ScheduleEngine
+import java.time.LocalDate
+
+@Composable
+fun CalendarStrip(
+    weekStart: LocalDate,
+    selectedDate: LocalDate,
+    dragState: DragDropState,
+    onSelectDate: (LocalDate) -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onToday: () -> Unit,
+) {
+    val dates = ScheduleEngine.weekDates(weekStart)
+    val today = LocalDate.now()
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    ScheduleEngine.monthYear(weekStart.plusDays(3)),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Týden ${weekStart.dayOfMonth}.–${weekStart.plusDays(6).dayOfMonth}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onPreviousWeek) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Předchozí týden")
+            }
+            TextButton(onClick = onToday) { Text("Dnes") }
+            IconButton(onClick = onNextWeek) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "Další týden")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            dates.forEach { date ->
+                val key = "date:$date"
+                DayCell(
+                    date = date,
+                    selected = date == selectedDate,
+                    today = date == today,
+                    hovered = dragState.hoverKey == key,
+                    modifier = Modifier
+                        .weight(1f)
+                        .dropTarget(dragState, key)
+                        .clickable { onSelectDate(date) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(
+    date: LocalDate,
+    selected: Boolean,
+    today: Boolean,
+    hovered: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val container = when {
+        hovered -> MaterialTheme.colorScheme.tertiaryContainer
+        selected -> MaterialTheme.colorScheme.primary
+        today -> MaterialTheme.colorScheme.primaryContainer
+        else -> Color.Transparent
+    }
+    val content = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        today -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Column(
+        modifier = modifier
+            .background(container, RoundedCornerShape(14.dp))
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = ScheduleEngine.shortDay(date.dayOfWeek.value),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = date.dayOfMonth.toString(),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Normal,
+            color = if (!selected && !today && date.dayOfWeek.value >= 6) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                content
+            },
+        )
+    }
+}

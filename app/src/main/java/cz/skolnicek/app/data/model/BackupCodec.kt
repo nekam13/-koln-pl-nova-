@@ -1,0 +1,113 @@
+package cz.skolnicek.app.data.model
+
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+
+object BackupCodec {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        prettyPrint = true
+        prettyPrintIndent = "  "
+    }
+
+    private val compact = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    fun encode(state: AppState): String = json.encodeToString(AppState.serializer(), state)
+
+    fun encodeCompact(state: AppState): String = compact.encodeToString(AppState.serializer(), state)
+
+    fun decode(text: String): AppState =
+        compact.decodeFromString(AppState.serializer(), text.trim().removePrefix("\uFEFF"))
+
+    fun validate(text: String): BackupValidation {
+        val state = try {
+            decode(text)
+        } catch (error: Exception) {
+            return BackupValidation.Invalid(listOf("Soubor není platný JSON ve formátu Školníčku."))
+        }
+        val errors = validateState(state)
+        return if (errors.isEmpty()) BackupValidation.Valid(state) else BackupValidation.Invalid(errors)
+    }
+
+    fun validateState(state: AppState): List<String> {
+        val errors = mutableListOf<String>()
+        if (state.version != 1) errors += "Nepodporovaná verze dat (${state.version})."
+        if (state.subjects.any { it.id.isBlank() || it.name.isBlank() || it.abbr.isBlank() }) {
+            errors += "Předmět musí mít ID, název i zkratku."
+        }
+        if (state.subjects.map { it.id }.toSet().size != state.subjects.size) {
+            errors += "Některé předměty mají stejné ID."
+        }
+        val subjectIds = state.subjects.map { it.id }.toSet()
+        if (state.schedule.any { it.id.isBlank() }) errors += "Hodina v rozvrhu nemá ID."
+        if (state.schedule.any { it.weekday !in 1..5 }) errors += "Výchozí rozvrh obsahuje neplatný den."
+        if (state.schedule.any { it.slot !in 1..9 }) errors += "Výchozí rozvrh obsahuje neplatnou hodinu."
+        if (state.schedule.any { it.subjectId !in subjectIds }) errors += "Hodina odkazuje na neexistující předmět."
+        if (state.schedule.any { !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
+            errors += "Hodina v rozvrhu má neplatný čas."
+        }
+        if (state.grades.any { it.id.isBlank() || it.subjectId !in subjectIds }) {
+            errors += "Známka odkazuje na neexistující předmět."
+        }
+        if (state.grades.any { it.value !in Grades.values }) errors += "Známka má neplatnou hodnotu."
+        if (state.grades.any { it.weight !in 1..10 }) errors += "Váha známky musí být 1 až 10."
+        if (state.exams.any { it.id.isBlank() || it.title.isBlank() || it.subjectId !in subjectIds }) {
+            errors += "Písemka musí mít název a existující předmět."
+        }
+        if (state.exams.any { !isIsoDate(it.date) }) errors += "Písemka má neplatné datum."
+        if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
+            errors += "Zvonění obsahuje neplatný čas."
+        }
+        val notifications = state.settings.notifications
+        if (notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
+        if (notifications.testReminderHour !in 0..23) errors += "Hodina upozornění musí být 0 až 23."
+        if (state.holidays.any { it.name.isBlank() || !isIsoDate(it.from) || !isIsoDate(it.to) || it.from > it.to }) {
+            errors += "Volno má neplatné datum nebo název."
+        }
+        state.exceptions.forEach { exception ->
+            if (!isIsoDate(exception.date)) errors += "Suplování má neplatné datum."
+            exception.lessons.forEach { change ->
+                if (change.extra && change.id.isNullOrBlank()) errors += "Mimořádná hodina nemá ID."
+                if (!change.extra && change.sourceId.isNullOrBlank()) errors += "Změna hodiny nemá vazbu na rozvrh."
+                if (change.start != null && !isTime(change.start)) errors += "Změna hodiny má neplatný začátek."
+                if (change.end != null && !isTime(change.end)) errors += "Změna hodiny má neplatný konec."
+                if (change.slot != null && change.slot !in 1..9) errors += "Změna hodiny má neplatnou hodinu."
+                if (change.subjectId != null && change.subjectId !in subjectIds) {
+                    errors += "Změna hodiny odkazuje na neexistující předmět."
+                }
+            }
+        }
+        if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
+            errors += "Zvonění má neplatný čas."
+        }
+        if (!isIsoDate(state.settings.schoolYearEnd)) errors += "Konec školního roku není platné datum."
+        if (state.settings.notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
+        if (state.settings.notifications.testReminderHour !in 0..23) errors += "Hodina připomínky písemky musí být 0 až 23."
+        return errors
+    }
+
+    fun isIsoDate(value: String): Boolean {
+        if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(value)) return false
+        return try {
+            LocalDate.parse(value)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isTime(value: String): Boolean =
+        Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(value)
+}
+
+sealed interface BackupValidation {
+    data class Valid(val state: AppState) : BackupValidation
+    data class Invalid(val errors: List<String>) : BackupValidation
+}

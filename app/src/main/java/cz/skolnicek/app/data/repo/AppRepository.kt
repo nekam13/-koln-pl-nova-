@@ -1,0 +1,551 @@
+package cz.skolnicek.app.data.repo
+
+import androidx.room.withTransaction
+import cz.skolnicek.app.data.db.AppDatabase
+import cz.skolnicek.app.data.db.BellEntity
+import cz.skolnicek.app.data.db.DayExceptionEntity
+import cz.skolnicek.app.data.db.DemoMarkerEntity
+import cz.skolnicek.app.data.db.ExamEntity
+import cz.skolnicek.app.data.db.GradeEntity
+import cz.skolnicek.app.data.db.HolidayEntity
+import cz.skolnicek.app.data.db.LessonChangeEntity
+import cz.skolnicek.app.data.db.LessonEntity
+import cz.skolnicek.app.data.db.MetaEntity
+import cz.skolnicek.app.data.db.SubjectEntity
+import cz.skolnicek.app.data.model.AppSettings
+import cz.skolnicek.app.data.model.AppState
+import cz.skolnicek.app.data.model.Bell
+import cz.skolnicek.app.data.model.DayException
+import cz.skolnicek.app.data.model.DemoData
+import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Grade
+import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.Lesson
+import cz.skolnicek.app.data.model.LessonChange
+import cz.skolnicek.app.data.model.NotificationSettings
+import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.Subject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+class AppRepository(private val db: AppDatabase) {
+
+    private val dao = db.dao()
+    private val mutex = Mutex()
+
+    private val _state = MutableStateFlow(DemoData.emptyState())
+    val state: StateFlow<AppState> = _state.asStateFlow()
+
+    private val _demoPresent = MutableStateFlow(false)
+    val demoPresent: StateFlow<Boolean> = _demoPresent.asStateFlow()
+
+    private var initialized = false
+
+    /** Volá se po každé lokální změně (synchronizace, přeplánování upozornění). */
+    var onStateSaved: (suspend (AppState) -> Unit)? = null
+
+    suspend fun load() {
+        mutex.withLock {
+            if (initialized) return
+            val meta = dao.meta()
+            if (meta == null) {
+                val demo = DemoData.create()
+                persist(demo, keysOf(demo))
+                _state.value = demo
+                _demoPresent.value = true
+            } else {
+                val loaded = readState(meta)
+                _state.value = loaded
+                _demoPresent.value = hasDemoItems(dao.demoMarkers().map { it.key }.toSet())
+            }
+            initialized = true
+        }
+    }
+
+    suspend fun snapshot(): AppState = mutex.withLock {
+        if (!initialized) {
+            val meta = dao.meta()
+            val loaded = if (meta == null) DemoData.create() else readState(meta)
+            _state.value = loaded
+            initialized = true
+        }
+        _state.value
+    }
+
+    suspend fun update(transform: (AppState) -> AppState): AppState? {
+        val saved = mutex.withLock {
+            val current = _state.value
+            val next = transform(current)
+            if (next == current) return null
+            val stamped = next.copy(
+                updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                revision = current.revision + 1,
+            )
+            val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(stamped)
+            persist(stamped, markers)
+            _state.value = stamped
+            _demoPresent.value = hasDemoItems(markers)
+            initialized = true
+            stamped
+        }
+        onStateSaved?.invoke(saved)
+        return saved
+    }
+
+    /** Používá synchronizace: převezme stav ze souboru bez změny časového razítka. */
+    suspend fun replaceFromRemote(remote: AppState) {
+        mutex.withLock {
+            val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(remote)
+            persist(remote, markers)
+            _state.value = remote
+            _demoPresent.value = hasDemoItems(markers)
+            initialized = true
+        }
+    }
+
+    suspend fun importState(imported: AppState) {
+        val saved = mutex.withLock {
+            val current = _state.value
+            val stamped = imported.copy(
+                updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                revision = current.revision + 1,
+            )
+            persist(stamped, emptySet())
+            _state.value = stamped
+            _demoPresent.value = false
+            initialized = true
+            stamped
+        }
+        onStateSaved?.invoke(saved)
+    }
+
+    // ------------------------------------------------------------------ předměty
+
+    suspend fun saveSubject(subject: Subject) = update { state ->
+        val exists = state.subjects.any { it.id == subject.id }
+        state.copy(
+            subjects = if (exists) {
+                state.subjects.map { if (it.id == subject.id) subject else it }
+            } else {
+                state.subjects + subject
+            },
+        )
+    }
+
+    suspend fun deleteSubject(subjectId: String) = update { state ->
+        state.copy(
+            subjects = state.subjects.filterNot { it.id == subjectId },
+            schedule = state.schedule.filterNot { it.subjectId == subjectId },
+            grades = state.grades.filterNot { it.subjectId == subjectId },
+            exams = state.exams.filterNot { it.subjectId == subjectId },
+            exceptions = state.exceptions.mapNotNull { exception ->
+                val kept = exception.lessons.filterNot { it.subjectId == subjectId }
+                if (kept.isEmpty()) null else exception.copy(lessons = kept)
+            },
+        )
+    }
+
+    // ------------------------------------------------------------------ rozvrh
+
+    suspend fun saveDefaultDay(weekday: Int, lessons: List<Lesson>) = update { state ->
+        state.copy(schedule = state.schedule.filterNot { it.weekday == weekday } + lessons)
+    }
+
+    suspend fun saveLessonChange(date: LocalDate, change: LessonChange, extra: Boolean) = update { state ->
+        applyLessonChange(state, date, change, extra)
+    }
+
+    suspend fun resetLessonChange(date: LocalDate, sourceId: String) = update { state ->
+        val iso = date.toString()
+        val exceptions = state.exceptions.mapNotNull { exception ->
+            if (exception.date != iso) return@mapNotNull exception
+            val kept = exception.lessons.filterNot { it.sourceId == sourceId && !it.extra }
+            if (kept.isEmpty()) null else exception.copy(lessons = kept)
+        }
+        state.copy(exceptions = exceptions)
+    }
+
+    suspend fun deleteExtraLesson(date: LocalDate, extraId: String) = update { state ->
+        val iso = date.toString()
+        val exceptions = state.exceptions.mapNotNull { exception ->
+            if (exception.date != iso) return@mapNotNull exception
+            val kept = exception.lessons.filterNot { it.extra && it.id == extraId }
+            if (kept.isEmpty()) null else exception.copy(lessons = kept)
+        }
+        state.copy(exceptions = exceptions)
+    }
+
+    suspend fun moveLesson(date: LocalDate, sourceId: String, targetId: String) = update { state ->
+        val from = ScheduleEngine.findLesson(state, date, sourceId)
+        val to = ScheduleEngine.findLesson(state, date, targetId)
+        if (from == null || to == null || sourceId == targetId) return@update state
+        val duration = ScheduleEngine.minutesOfDay(from.end) - ScheduleEngine.minutesOfDay(from.start)
+        val endMinutes = ScheduleEngine.minutesOfDay(to.start) + duration
+        if (endMinutes <= 0 || endMinutes >= 24 * 60) return@update state
+        val end = "%02d:%02d".format(endMinutes / 60, endMinutes % 60)
+        applyLessonChange(
+            state,
+            date,
+            LessonChange(
+                sourceId = from.sourceId,
+                start = to.start,
+                end = end,
+                slot = to.slot,
+            ),
+            extra = false,
+        )
+    }
+
+    // ------------------------------------------------------------------ písemky
+
+    suspend fun saveExam(exam: Exam) = update { state ->
+        val bound = bindExam(state, exam)
+        val exams = if (state.exams.any { it.id == exam.id }) {
+            state.exams.map { if (it.id == exam.id) bound else it }
+        } else {
+            state.exams + bound
+        }
+        state.copy(exams = exams)
+    }
+
+    suspend fun deleteExam(examId: String) = update { state ->
+        state.copy(exams = state.exams.filterNot { it.id == examId })
+    }
+
+    suspend fun moveExam(examId: String, date: LocalDate, lessonKey: String? = null) = update { state ->
+        val exam = state.exams.firstOrNull { it.id == examId } ?: return@update state
+        val lessons = ScheduleEngine.lessonsForDate(state, date).filter { !it.dropped }
+        val lesson = if (lessonKey != null) {
+            lessons.firstOrNull { it.sourceId == lessonKey || it.id == lessonKey }
+        } else {
+            lessons.firstOrNull { it.subjectId == exam.subjectId }
+        }
+        state.copy(
+            exams = state.exams.map {
+                if (it.id == examId) exam.copy(date = date.toString(), lessonId = lesson?.sourceId) else it
+            },
+        )
+    }
+
+    suspend fun finishExam(examId: String, grade: Grade) = update { state ->
+        state.copy(
+            grades = state.grades + grade,
+            exams = state.exams.map { if (it.id == examId) it.copy(gradeId = grade.id) else it },
+        )
+    }
+
+    // ------------------------------------------------------------------ známky
+
+    suspend fun saveGrade(grade: Grade) = update { state ->
+        val exists = state.grades.any { it.id == grade.id }
+        state.copy(
+            grades = if (exists) state.grades.map { if (it.id == grade.id) grade else it } else state.grades + grade,
+        )
+    }
+
+    suspend fun deleteGrade(gradeId: String) = update { state ->
+        state.copy(
+            grades = state.grades.filterNot { it.id == gradeId },
+            exams = state.exams.map { if (it.gradeId == gradeId) it.copy(gradeId = null) else it },
+        )
+    }
+
+    // ------------------------------------------------------------------ volno
+
+    suspend fun addHoliday(holiday: Holiday) = update { state ->
+        state.copy(holidays = state.holidays + holiday)
+    }
+
+    suspend fun deleteHoliday(holiday: Holiday) = update { state ->
+        val index = state.holidays.indexOfFirst { it == holiday }
+        if (index < 0) state else state.copy(holidays = state.holidays.filterIndexed { i, _ -> i != index })
+    }
+
+    // ------------------------------------------------------------------ nastavení
+
+    suspend fun saveSchoolSettings(schoolYearEnd: String, bells: List<Bell>) = update { state ->
+        state.copy(settings = state.settings.copy(schoolYearEnd = schoolYearEnd, bells = bells))
+    }
+
+    suspend fun saveNotifications(settings: NotificationSettings) = update { state ->
+        state.copy(settings = state.settings.copy(notifications = settings))
+    }
+
+    // ------------------------------------------------------------------ vzorová data
+
+    suspend fun clearDemoData(): AppState? {
+        val saved = mutex.withLock {
+            val markers = dao.demoMarkers().map { it.key }.toSet()
+            if (markers.isEmpty()) return null
+            val current = _state.value
+            val removedSubjects = current.subjects.filter { "subject:${it.id}" in markers }.map { it.id }.toSet()
+            val removedLessons = current.schedule.filter { "lesson:${it.id}" in markers }.map { it.id }.toSet()
+            val next = current.copy(
+                subjects = current.subjects.filterNot { it.id in removedSubjects },
+                schedule = current.schedule.filterNot { it.id in removedLessons || it.subjectId in removedSubjects },
+                grades = current.grades.filterNot { "grade:${it.id}" in markers || it.subjectId in removedSubjects },
+                exams = current.exams.filterNot { "exam:${it.id}" in markers || it.subjectId in removedSubjects },
+                holidays = current.holidays.filterNot { holidayKey(it) in markers },
+                exceptions = current.exceptions.mapNotNull { exception ->
+                    val kept = exception.lessons.filterNot { change ->
+                        changeKey(exception.date, change) in markers ||
+                            (change.subjectId != null && change.subjectId in removedSubjects)
+                    }
+                    if (kept.isEmpty()) null else exception.copy(lessons = kept)
+                },
+                settings = current.settings.copy(
+                    bells = if (current.settings.bells.all { "bell:${it.slot}" in markers }) {
+                        DemoData.defaultBells()
+                    } else {
+                        current.settings.bells
+                    },
+                ),
+            )
+            val stamped = next.copy(
+                updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                revision = current.revision + 1,
+            )
+            persist(stamped, emptySet())
+            _state.value = stamped
+            _demoPresent.value = false
+            stamped
+        }
+        onStateSaved?.invoke(saved)
+        return saved
+    }
+
+    suspend fun resetAll(): AppState? {
+        val saved = mutex.withLock {
+            val current = _state.value
+            val empty = DemoData.emptyState().copy(
+                updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                revision = current.revision + 1,
+            )
+            persist(empty, emptySet())
+            _state.value = empty
+            _demoPresent.value = false
+            empty
+        }
+        onStateSaved?.invoke(saved)
+        return saved
+    }
+
+    suspend fun seedDemoData(): AppState? {
+        val saved = mutex.withLock {
+            val current = _state.value
+            val demo = DemoData.create().copy(
+                updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                revision = current.revision + 1,
+            )
+            persist(demo, keysOf(demo))
+            _state.value = demo
+            _demoPresent.value = true
+            demo
+        }
+        onStateSaved?.invoke(saved)
+        return saved
+    }
+
+    // ------------------------------------------------------------------ pomocné
+
+    private fun bindExam(state: AppState, exam: Exam): Exam {
+        val date = ScheduleEngine.parseDate(exam.date) ?: return exam
+        val lessons = ScheduleEngine.lessonsForDate(state, date).filter { !it.dropped }
+        val lesson = lessons.firstOrNull { it.subjectId == exam.subjectId }
+        return exam.copy(lessonId = lesson?.sourceId)
+    }
+
+    private fun applyLessonChange(
+        state: AppState,
+        date: LocalDate,
+        change: LessonChange,
+        extra: Boolean,
+    ): AppState {
+        val iso = date.toString()
+        val exception = state.exceptions.firstOrNull { it.date == iso } ?: DayException(iso)
+        val lessons = exception.lessons.toMutableList()
+        if (extra) {
+            val index = lessons.indexOfFirst { it.extra && it.id == change.id }
+            if (index >= 0) lessons[index] = change else lessons += change
+        } else {
+            val index = lessons.indexOfFirst { !it.extra && it.sourceId == change.sourceId }
+            if (index >= 0) lessons[index] = change else lessons += change
+        }
+        val updated = exception.copy(lessons = lessons)
+        val exceptions = if (state.exceptions.any { it.date == iso }) {
+            state.exceptions.map { if (it.date == iso) updated else it }
+        } else {
+            state.exceptions + updated
+        }
+        return state.copy(exceptions = exceptions)
+    }
+
+    /** Zvonění se do „vzorových dat“ nepočítá, zůstává jako nastavení i po smazání vzoru. */
+    private fun hasDemoItems(markers: Set<String>): Boolean = markers.any { !it.startsWith("bell:") }
+
+    private fun holidayKey(holiday: Holiday): String = "holiday:${holiday.from}:${holiday.to}:${holiday.name}"
+
+    private fun changeKey(date: String, change: LessonChange): String =
+        "change:$date:${change.sourceId ?: change.id}"
+
+    private fun keysOf(state: AppState): Set<String> = buildSet {
+        state.subjects.forEach { add("subject:${it.id}") }
+        state.schedule.forEach { add("lesson:${it.id}") }
+        state.grades.forEach { add("grade:${it.id}") }
+        state.exams.forEach { add("exam:${it.id}") }
+        state.holidays.forEach { add(holidayKey(it)) }
+        state.exceptions.forEach { exception ->
+            exception.lessons.forEach { add(changeKey(exception.date, it)) }
+        }
+        state.settings.bells.forEach { add("bell:${it.slot}") }
+    }
+
+    private suspend fun readState(meta: MetaEntity): AppState {
+        val subjects = dao.subjects().map { Subject(it.id, it.name, it.abbr) }
+        val lessons = dao.lessons().map {
+            Lesson(
+                id = it.id,
+                weekday = it.weekday,
+                slot = it.slot,
+                subjectId = it.subjectId,
+                teacher = it.teacher,
+                room = it.room,
+                start = it.start,
+                end = it.end,
+            )
+        }
+        val changes = dao.lessonChanges().groupBy { it.date }
+        val exceptions = dao.dayExceptions().map { exception ->
+            DayException(
+                date = exception.date,
+                lessons = changes[exception.date].orEmpty().map { it.toModel() },
+            )
+        }
+        val grades = dao.grades().map {
+            Grade(it.id, it.subjectId, it.value, it.weight, it.star, it.date)
+        }.sortedWith(compareByDescending<Grade> { it.date }.thenBy { it.id })
+        val exams = dao.exams().map {
+            Exam(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId)
+        }.sortedWith(compareBy<Exam> { it.date }.thenBy { it.title })
+        return AppState(
+            version = meta.version,
+            subjects = subjects,
+            schedule = lessons,
+            exceptions = exceptions,
+            holidays = dao.holidays().map { Holiday(it.name, it.from, it.to) },
+            grades = grades,
+            exams = exams,
+            settings = AppSettings(
+                schoolYearEnd = meta.schoolYearEnd,
+                bells = dao.bells().map { Bell(it.slot, it.start, it.end) },
+                notifications = NotificationSettings(
+                    enabled = meta.notifEnabled,
+                    lessonLead = meta.lessonLead,
+                    testReminderHour = meta.reminderHour,
+                ),
+            ),
+            updatedAt = meta.updatedAt,
+            revision = meta.revision,
+        )
+    }
+
+    private suspend fun persist(state: AppState, markers: Set<String>) {
+        db.withTransaction {
+            dao.clearSubjects()
+            dao.clearLessons()
+            dao.clearDayExceptions()
+            dao.clearLessonChanges()
+            dao.clearHolidays()
+            dao.clearGrades()
+            dao.clearExams()
+            dao.clearBells()
+            dao.clearDemoMarkers()
+
+            dao.insertSubjects(
+                state.subjects.mapIndexed { index, subject ->
+                    SubjectEntity(subject.id, subject.name, subject.abbr, index)
+                },
+            )
+            dao.insertLessons(
+                state.schedule.map {
+                    LessonEntity(it.id, it.weekday, it.slot, it.subjectId, it.teacher, it.room, it.start, it.end)
+                },
+            )
+            dao.insertDayExceptions(state.exceptions.map { DayExceptionEntity(it.date) })
+            dao.insertLessonChanges(
+                state.exceptions.flatMap { exception ->
+                    exception.lessons.mapIndexed { index, change ->
+                        LessonChangeEntity(
+                            date = exception.date,
+                            position = index,
+                            id = change.id,
+                            sourceId = change.sourceId,
+                            extra = change.extra,
+                            subjectId = change.subjectId,
+                            slot = change.slot,
+                            teacher = change.teacher,
+                            room = change.room,
+                            start = change.start,
+                            end = change.end,
+                            note = change.note,
+                            dropped = change.dropped,
+                        )
+                    }
+                },
+            )
+            dao.insertHolidays(
+                state.holidays.mapIndexed { index, holiday ->
+                    HolidayEntity(name = holiday.name, from = holiday.from, to = holiday.to, position = index)
+                },
+            )
+            dao.insertGrades(
+                state.grades.map {
+                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date)
+                },
+            )
+            dao.insertExams(
+                state.exams.map {
+                    ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId)
+                },
+            )
+            dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
+            dao.insertMeta(
+                MetaEntity(
+                    version = state.version,
+                    schoolYearEnd = state.settings.schoolYearEnd,
+                    notifEnabled = state.settings.notifications.enabled,
+                    lessonLead = state.settings.notifications.lessonLead,
+                    reminderHour = state.settings.notifications.testReminderHour,
+                    updatedAt = state.updatedAt,
+                    revision = state.revision,
+                ),
+            )
+            if (markers.isNotEmpty()) {
+                dao.insertDemoMarkers(markers.map { DemoMarkerEntity(it) })
+            }
+        }
+    }
+
+    private fun LessonChangeEntity.toModel(): LessonChange = LessonChange(
+        id = id,
+        sourceId = sourceId,
+        extra = extra,
+        subjectId = subjectId,
+        slot = slot,
+        teacher = teacher,
+        room = room,
+        start = start,
+        end = end,
+        note = note,
+        dropped = dropped,
+    )
+
+    fun newId(): String = UUID.randomUUID().toString()
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Školníček</string>
+    <string name="channel_lessons">Upozornění na hodiny</string>
+    <string name="channel_lessons_desc">Připomínka před začátkem vyučovací hodiny.</string>
+    <string name="channel_exams">Písemky</string>
+    <string name="channel_exams_desc">Připomínka písemky o víkendu a den předem.</string>
+    <string name="channel_sync">Synchronizace</string>
+    <string name="channel_sync_desc">Informace o stavu synchronizace se sdíleným souborem.</string>
+    <string name="notification_test_title">Školníček funguje</string>
+    <string name="notification_test_body">Takhle budou vypadat tvoje upozornění.</string>
+</resources>
