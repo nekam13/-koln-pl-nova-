@@ -1,0 +1,17 @@
+{
+  "name": "-koln-pl-nova-",
+  "version": "1.0.0",
+  "description": "Offline-first český plánovač pro středoškoláky",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "http://localhost:26831/nekam13/-koln-pl-nova-"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT"
+}
