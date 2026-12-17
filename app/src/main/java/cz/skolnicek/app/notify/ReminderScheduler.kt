@@ -106,7 +106,7 @@ object ReminderScheduler {
                 val start = ScheduleEngine.dateTime(date, lesson.start) ?: return@forEach
                 val at = start.minusMinutes(lead.toLong())
                 if (!at.isAfter(now)) return@forEach
-                val subject = state.subjectName(lesson.subjectId)
+                val message = NotificationText.lesson(state, date, lesson)
                 triggers += Trigger(
                     at = at,
                     key = "lesson-$date-${lesson.sourceId}",
@@ -114,8 +114,8 @@ object ReminderScheduler {
                     date = date.toString(),
                     lessonKey = lesson.sourceId,
                     examId = null,
-                    title = "Za chvíli: $subject",
-                    body = "${lesson.start}–${lesson.end} · ${lesson.room.ifBlank { "bez místnosti" }}",
+                    title = message.title,
+                    body = message.body,
                 )
             }
         }
@@ -124,10 +124,9 @@ object ReminderScheduler {
         state.currentExams.filter { it.gradeId == null }.forEach { exam ->
             val examDate = ScheduleEngine.parseDate(exam.date) ?: return@forEach
             if (examDate.isBefore(today)) return@forEach
-            val subject = state.subjectName(exam.subjectId)
-
             val eve = examDate.minusDays(1).atTime(reminderHour, 0)
             if (eve.isAfter(now) && eve.isBefore(now.plusDays(9))) {
+                val message = NotificationText.examEve(state, exam)
                 triggers += Trigger(
                     at = eve,
                     key = "exam-eve-${exam.id}",
@@ -135,14 +134,15 @@ object ReminderScheduler {
                     date = exam.date,
                     lessonKey = null,
                     examId = exam.id,
-                    title = "Zítra píšeš písemku",
-                    body = "${exam.title} · $subject",
+                    title = message.title,
+                    body = message.body,
                 )
             }
 
             val monday = examDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val weekend = monday.minusDays(2).atTime(10, 0)
             if (weekend.isAfter(now) && weekend.isBefore(now.plusDays(15))) {
+                val message = NotificationText.examWeekend(state, exam)
                 triggers += Trigger(
                     at = weekend,
                     key = "exam-weekend-${exam.id}",
@@ -150,8 +150,8 @@ object ReminderScheduler {
                     date = exam.date,
                     lessonKey = null,
                     examId = exam.id,
-                    title = "Příští týden tě čeká písemka",
-                    body = "${exam.title} · $subject · ${ScheduleEngine.formattedDateShort(examDate)}",
+                    title = message.title,
+                    body = message.body,
                 )
             }
         }

@@ -29,6 +29,9 @@ interface SkolnicekDao {
     @Query("SELECT * FROM exams")
     suspend fun exams(): List<ExamEntity>
 
+    @Query("SELECT * FROM homework")
+    suspend fun homework(): List<HomeworkEntity>
+
     @Query("SELECT * FROM bells ORDER BY slot")
     suspend fun bells(): List<BellEntity>
 
@@ -60,6 +63,9 @@ interface SkolnicekDao {
     suspend fun insertExams(items: List<ExamEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHomework(items: List<HomeworkEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBells(items: List<BellEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -88,6 +94,9 @@ interface SkolnicekDao {
 
     @Query("DELETE FROM exams")
     suspend fun clearExams()
+
+    @Query("DELETE FROM homework")
+    suspend fun clearHomework()
 
     @Query("DELETE FROM bells")
     suspend fun clearBells()

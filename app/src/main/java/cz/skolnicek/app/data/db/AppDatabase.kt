@@ -16,11 +16,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HolidayEntity::class,
         GradeEntity::class,
         ExamEntity::class,
+        HomeworkEntity::class,
         BellEntity::class,
         MetaEntity::class,
         DemoMarkerEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,9 +39,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `homework` (" +
+                        "`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, " +
+                        "`subjectId` TEXT NOT NULL, `date` TEXT NOT NULL, `lessonId` TEXT, " +
+                        "`done` INTEGER NOT NULL, `periodId` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "skolnicek.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

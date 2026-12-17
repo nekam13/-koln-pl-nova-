@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -238,7 +241,7 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
     deleteSubject?.let { subject ->
         ConfirmDialog(
             title = "Smazat předmět?",
-            text = "Předmět ${subject.name} bude smazán i s navázanými známkami, písemkami a hodinami v rozvrhu.",
+            text = "Předmět ${subject.name} bude smazán i s navázanými známkami, písemkami, domácími úkoly a hodinami v rozvrhu.",
             confirmLabel = "Smazat předmět",
             destructive = true,
             onConfirm = {
@@ -260,6 +263,8 @@ private fun SubjectGradesCard(
     onDeleteGrade: (Grade) -> Unit,
 ) {
     val average = Grades.weightedAverage(grades)
+    var expanded by rememberSaveable(subject.id) { mutableStateOf(false) }
+    val shownGrades = if (expanded || grades.size <= 3) grades else grades.take(3)
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -297,7 +302,7 @@ private fun SubjectGradesCard(
             }
             if (grades.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                grades.forEach { grade ->
+                shownGrades.forEach { grade ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -325,6 +330,21 @@ private fun SubjectGradesCard(
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
+                    }
+                }
+                if (grades.size > 3) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        Icon(
+                            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (expanded) "Sbalit známky" else "Zobrazit všechny (${grades.size})",
+                        )
                     }
                 }
             }

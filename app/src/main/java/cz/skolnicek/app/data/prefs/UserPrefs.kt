@@ -42,6 +42,7 @@ data class UserSettings(
     val lastSyncHash: String? = null,
     val lastSyncAt: Long = 0L,
     val notificationsAsked: Boolean = false,
+    val onboardingDone: Boolean = false,
 )
 
 class UserPrefs(private val context: Context) {
@@ -56,6 +57,7 @@ class UserPrefs(private val context: Context) {
         val LAST_TIME = longPreferencesKey("sync_last_time")
         val NOTIFIED = stringSetPreferencesKey("notified_keys")
         val NOTIF_ASKED = booleanPreferencesKey("notifications_asked")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { preferences ->
@@ -71,6 +73,7 @@ class UserPrefs(private val context: Context) {
             lastSyncHash = preferences[Keys.LAST_HASH],
             lastSyncAt = preferences[Keys.LAST_TIME] ?: 0L,
             notificationsAsked = preferences[Keys.NOTIF_ASKED] ?: false,
+            onboardingDone = preferences[Keys.ONBOARDING_DONE] ?: false,
         )
     }
 
@@ -102,6 +105,8 @@ class UserPrefs(private val context: Context) {
     }
 
     suspend fun markNotificationsAsked() = context.dataStore.edit { it[Keys.NOTIF_ASKED] = true }
+
+    suspend fun setOnboardingDone(done: Boolean) = context.dataStore.edit { it[Keys.ONBOARDING_DONE] = done }
 
     /** Vrací true, pokud klíč ještě nebyl doručen (a rovnou ho uloží). */
     suspend fun claimNotificationKey(key: String): Boolean {

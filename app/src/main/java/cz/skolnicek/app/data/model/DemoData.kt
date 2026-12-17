@@ -131,6 +131,17 @@ object DemoData {
                     periodId = periodId,
                 ),
             ),
+            homework = listOf(
+                Homework(
+                    id = UUID.randomUUID().toString(),
+                    title = "Pracovní list – lineární rovnice",
+                    description = "Dopočítat příklady 1–5 a připravit si sešit.",
+                    subjectId = "mat",
+                    date = examDate.toString(),
+                    lessonId = subjectLesson?.id,
+                    periodId = periodId,
+                ),
+            ),
             settings = settings,
         )
     }

@@ -12,6 +12,7 @@ import cz.skolnicek.app.data.model.BackupValidation
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Grade
 import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
@@ -52,6 +53,7 @@ data class UiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val weekStart: LocalDate = ScheduleEngine.weekStart(LocalDate.now()),
     val showHolidaySchedule: Boolean = false,
+    val onboardingDone: Boolean = true,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -88,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             selectedDate = date,
             weekStart = week,
             showHolidaySchedule = show,
+            onboardingDone = settings.onboardingDone,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -141,6 +144,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun finishExam(exam: Exam, grade: Grade) = action {
         repository.finishExam(exam.id, grade)
         "Písemka uzavřena a známka připsána."
+    }
+
+    // ------------------------------------------------------------------ domácí úkoly
+
+    fun saveHomework(homework: Homework) = action {
+        repository.saveHomework(homework)
+        if (homework.lessonId != null) "Domácí úkol je navázaný na hodinu." else "Domácí úkol uložen."
+    }
+
+    fun toggleHomework(homeworkId: String) = action {
+        repository.toggleHomework(homeworkId)
+        "Domácí úkol upraven."
+    }
+
+    fun deleteHomework(homeworkId: String) = action {
+        repository.deleteHomework(homeworkId)
+        "Domácí úkol smazán."
     }
 
     // ------------------------------------------------------------------ známky a předměty
@@ -319,6 +339,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.setDynamicColor(enabled)
             if (enabled) prefs.setAccent(AccentChoice.DYNAMIC)
         }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch { prefs.setOnboardingDone(true) }
+    }
+
+    fun restartOnboarding() {
+        viewModelScope.launch { prefs.setOnboardingDone(false) }
     }
 
     // ------------------------------------------------------------------ soubory

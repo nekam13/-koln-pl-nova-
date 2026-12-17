@@ -62,8 +62,9 @@ fun SkolnicekTheme(
     val context = LocalContext.current
     val useSystemColors = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = when {
-        useSystemColors ->
+        useSystemColors -> runCatching {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }.getOrElse { schemeFromSeed(TealSeed, dark) }
 
         accent == AccentChoice.DYNAMIC -> schemeFromSeed(TealSeed, dark)
 

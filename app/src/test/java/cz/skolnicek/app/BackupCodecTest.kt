@@ -42,6 +42,13 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `legacy backup without homework loads an empty list`() {
+        val result = BackupCodec.validate(webJson)
+        assertTrue(result is BackupValidation.Valid)
+        assertTrue((result as BackupValidation.Valid).state.homework.isEmpty())
+    }
+
+    @Test
     fun `round trip keeps all data`() {
         val original = DemoData.create(LocalDate.of(2026, 3, 2))
         val decoded = BackupCodec.decode(BackupCodec.encode(original))

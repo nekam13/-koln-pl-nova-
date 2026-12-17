@@ -13,12 +13,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,9 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.skolnicek.app.data.sync.SyncState
 import cz.skolnicek.app.ui.screens.ExamsScreen
 import cz.skolnicek.app.ui.screens.GradesScreen
+import cz.skolnicek.app.ui.screens.OnboardingScreen
 import cz.skolnicek.app.ui.screens.ScheduleScreen
 import cz.skolnicek.app.ui.screens.SettingsScreen
 
@@ -57,6 +62,10 @@ enum class Screen(val label: String, val icon: ImageVector) {
 @Composable
 fun AppRoot(viewModel: MainViewModel) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    if (!ui.onboardingDone) {
+        OnboardingScreen(ui, viewModel)
+        return
+    }
     var screenName by rememberSaveable { mutableStateOf(Screen.SCHEDULE.name) }
     val screen = Screen.entries.firstOrNull { it.name == screenName } ?: Screen.SCHEDULE
     val snackbar = remember { SnackbarHostState() }
@@ -79,6 +88,13 @@ fun AppRoot(viewModel: MainViewModel) {
                     )
                 },
                 actions = {
+                    if (ui.syncStatus.state == SyncState.PENDING) {
+                        CircularWavyProgressIndicator(
+                            modifier = Modifier.padding(end = 12.dp).size(22.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
                     if (screen != Screen.SCHEDULE) {
                         IconButton(onClick = {
                             viewModel.today()

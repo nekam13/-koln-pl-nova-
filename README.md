@@ -25,7 +25,7 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Suplování a praktika v detailu hodiny: změna předmětu, učitele, místnosti, času i zrušení hodiny. Změna platí jen pro vybraný den.
 - Automatické dvojhodinovky: dvě po sobě jdoucí hodiny se stejným předmětem, učitelem a místností se spojí a skryje se mezi nimi přestávka.
 - Přetahování prstem: hodinu lze přesunout na jinou hodinu dne, písemku na jiný den nebo k jiné hodině a v editoru výchozího rozvrhu lze přehazovat pořadí hodin.
-- Zvonění a volné časování: časy všech devíti hodin se nastavují na jednom místě, každá hodina nebo praktikum může mít vlastní čas.
+- Zvonění a volné časování: časy všech deseti hodin (H0–H9) se nastavují na jednom místě, každá hodina nebo praktikum může mít vlastní čas.
 
 ### Známky
 - Známky `1` až `5` včetně mínus (`1-` až `4-`), kde mínus znamená `+0,5` stupně.
@@ -33,11 +33,13 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Váha `1` až `10` a automatický vážený průměr pro každý předmět i celkově.
 - Barva předmětu se deterministicky počítá hashem z celého názvu, takže je vždy stejná a čitelná v light i dark režimu.
 
-### Písemky
-- Písemka se váže k předmětu a datu. Automaticky se přichytí k hodině daného předmětu v daný den.
+### Písemky a domácí úkoly
+- Písemka i domácí úkol se vážou k předmětu a datu. Automaticky se přichytí k hodině daného předmětu v daný den.
+- Když má předmět ten den více hodin, lze vybrat konkrétní hodinu. U dvojhodinovky se použije celé časové rozpětí.
 - Při suplování se vazba dynamicky přepočítá. Když předmět ten den nemá hodinu, aplikace to jasně označí.
 - Po zadání známky se známka zapíše k předmětu a písemka se přesune mezi dokončené.
-- Dvoufázové připomenutí: o předcházejícím víkendu a znovu den předem.
+- Domácí úkol lze odškrtnout přímo v rozvrhu nebo v přehledu Písemky. Splněné úkoly se přesunou do archivu.
+- Dvoufázové připomenutí písemky: o předcházejícím víkendu a znovu den předem.
 
 ### Upozornění
 - Nativní Android notifikace s runtime oprávněním `POST_NOTIFICATIONS` na Androidu 13+.
@@ -52,11 +54,12 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Export a import čitelné JSON zálohy, párovací kód pro jednorázový přenos mezi zařízeními.
 
 ### Vzhled a data
-- Material 3 Expressive s oficiálními komponentami, expresivním pohybem a tonálními plochami bez zbytečných rámečků.
+- Úvodní průvodce nastavením: vzhled, oprávnění k upozorněním, volba vzorových dat nebo čistého startu, školní rok a zvonění. Průvodce lze kdykoli spustit znovu v Nastavení.
+- Material 3 Expressive s oficiálními komponentami, expresivním pohybem, expresivními tvary (`MaterialShapes`) a tonálními plochami bez zbytečných rámečků.
 - Dynamické barvy Material You na Androidu 12+ jsou výchozí a skutečně se načítají z tapety. Na starších verzích se použije modrozelená Material 3 paleta; vlastní akcent lze zvolit po vypnutí dynamických barev.
 - Volba režimu motivu (Systém / Světlý / Tmavý) a akcentové barvy.
 - Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
-- Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
+- Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data (předměty, hodiny, známky, písemky, domácí úkoly, prázdniny i ukázkové suplování) a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
 - Tlačítko **Smazat vše** provede úplný reset.
 - **Pololetí:** přepínání 1. a 2. pololetí s nastavitelným datem přelomu. Známky a písemky aktuálního pololetí se archivují, nové pololetí začíná s čistým průměrem. Rozvrh, suplování, prázdniny a zvonění zůstávají.
 - **Nový školní rok:** archivuje staré známky a písemky a umožní přenést předměty, zvonění i výchozí rozvrh, nebo začít čistě.
@@ -99,7 +102,7 @@ Tok dat: Compose obrazovky → `MainViewModel` → `AppRepository` → Room. Rep
 
 ## Formát dat
 
-JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays`, `grades`, `exams` a `settings` (konec školního roku, zvonění, notifikace). Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy a existenci předmětů.
+JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays`, `grades`, `exams`, `homework` a `settings` (konec školního roku, zvonění, notifikace). Starší zálohy bez `homework` se načtou s prázdným seznamem úkolů. Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy a existenci předmětů.
 
 ## Sestavení
 
@@ -122,8 +125,8 @@ Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `k
 
 ## Testy
 
-- 74 JVM testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
-- Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek na hodiny a chování při volnu.
+- 89 JVM a Robolectric testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny i chování při volnu.
 
 ## Orion Store
 
@@ -133,7 +136,7 @@ Aplikace je připravená k zařazení do [Orion Store](https://github.com/Rookie
 - [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
 - `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
 
-Release musí mít tag `v1.0.2` a asset `skolnicek-1.0.2.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
+Release musí mít tag `v1.0.3` a asset `skolnicek-1.0.3.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
 
 ## Omezení
 

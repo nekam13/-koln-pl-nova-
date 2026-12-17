@@ -8,6 +8,7 @@ import cz.skolnicek.app.data.db.DemoMarkerEntity
 import cz.skolnicek.app.data.db.ExamEntity
 import cz.skolnicek.app.data.db.GradeEntity
 import cz.skolnicek.app.data.db.HolidayEntity
+import cz.skolnicek.app.data.db.HomeworkEntity
 import cz.skolnicek.app.data.db.LessonChangeEntity
 import cz.skolnicek.app.data.db.LessonEntity
 import cz.skolnicek.app.data.db.MetaEntity
@@ -20,6 +21,7 @@ import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Grade
 import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
@@ -147,6 +149,7 @@ class AppRepository(private val db: AppDatabase) {
             schedule = state.schedule.filterNot { it.subjectId == subjectId },
             grades = state.grades.filterNot { it.subjectId == subjectId },
             exams = state.exams.filterNot { it.subjectId == subjectId },
+            homework = state.homework.filterNot { it.subjectId == subjectId },
             exceptions = state.exceptions.mapNotNull { exception ->
                 val kept = exception.lessons.filterNot { it.subjectId == subjectId }
                 if (kept.isEmpty()) null else exception.copy(lessons = kept)
@@ -244,6 +247,30 @@ class AppRepository(private val db: AppDatabase) {
         )
     }
 
+    // ------------------------------------------------------------------ domácí úkoly
+
+    suspend fun saveHomework(homework: Homework) = update { state ->
+        val bound = bindHomework(state, homework.copy(periodId = homework.periodId.ifBlank { state.periodId }))
+        val homeworkList = if (state.homework.any { it.id == homework.id }) {
+            state.homework.map { if (it.id == homework.id) bound else it }
+        } else {
+            state.homework + bound
+        }
+        state.copy(homework = homeworkList)
+    }
+
+    suspend fun toggleHomework(homeworkId: String) = update { state ->
+        state.copy(
+            homework = state.homework.map {
+                if (it.id == homeworkId) it.copy(done = !it.done) else it
+            },
+        )
+    }
+
+    suspend fun deleteHomework(homeworkId: String) = update { state ->
+        state.copy(homework = state.homework.filterNot { it.id == homeworkId })
+    }
+
     // ------------------------------------------------------------------ známky
 
     suspend fun saveGrade(grade: Grade) = update { state ->
@@ -333,6 +360,7 @@ class AppRepository(private val db: AppDatabase) {
             schedule = if (carrySubjects && carrySchedule) current.schedule else emptyList(),
             holidays = emptyList(),
             exceptions = emptyList(),
+            homework = emptyList(),
             settings = settings,
         )
     }
@@ -397,6 +425,7 @@ class AppRepository(private val db: AppDatabase) {
                 schedule = current.schedule.filterNot { it.id in removedLessons || it.subjectId in removedSubjects },
                 grades = current.grades.filterNot { "grade:${it.id}" in markers || it.subjectId in removedSubjects },
                 exams = current.exams.filterNot { "exam:${it.id}" in markers || it.subjectId in removedSubjects },
+                homework = current.homework.filterNot { "homework:${it.id}" in markers || it.subjectId in removedSubjects },
                 holidays = current.holidays.filterNot { holidayKey(it) in markers },
                 exceptions = current.exceptions.mapNotNull { exception ->
                     val kept = exception.lessons.filterNot { change ->
@@ -463,8 +492,21 @@ class AppRepository(private val db: AppDatabase) {
     private fun bindExam(state: AppState, exam: Exam): Exam {
         val date = ScheduleEngine.parseDate(exam.date) ?: return exam
         val lessons = ScheduleEngine.lessonsForDate(state, date).filter { !it.dropped }
-        val lesson = lessons.firstOrNull { it.subjectId == exam.subjectId }
+        val selected = exam.lessonId?.let { key ->
+            lessons.firstOrNull { it.id == key || it.sourceId == key }
+        }
+        val lesson = selected ?: lessons.firstOrNull { it.subjectId == exam.subjectId }
         return exam.copy(lessonId = lesson?.sourceId)
+    }
+
+    private fun bindHomework(state: AppState, homework: Homework): Homework {
+        val date = ScheduleEngine.parseDate(homework.date) ?: return homework
+        val lessons = ScheduleEngine.lessonsForDate(state, date).filter { !it.dropped }
+        val selected = homework.lessonId?.let { key ->
+            lessons.firstOrNull { it.id == key || it.sourceId == key }
+        }
+        val lesson = selected ?: lessons.firstOrNull { it.subjectId == homework.subjectId }
+        return homework.copy(lessonId = lesson?.sourceId)
     }
 
     private fun applyLessonChange(
@@ -505,6 +547,7 @@ class AppRepository(private val db: AppDatabase) {
         state.schedule.forEach { add("lesson:${it.id}") }
         state.grades.forEach { add("grade:${it.id}") }
         state.exams.forEach { add("exam:${it.id}") }
+        state.homework.forEach { add("homework:${it.id}") }
         state.holidays.forEach { add(holidayKey(it)) }
         state.exceptions.forEach { exception ->
             exception.lessons.forEach { add(changeKey(exception.date, it)) }
@@ -539,6 +582,9 @@ class AppRepository(private val db: AppDatabase) {
         val exams = dao.exams().map {
             Exam(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
         }.sortedWith(compareBy<Exam> { it.date }.thenBy { it.title })
+        val homework = dao.homework().map {
+            Homework(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
+        }.sortedWith(compareBy<Homework> { it.date }.thenBy { it.title })
         return AppState(
             version = meta.version,
             subjects = subjects,
@@ -547,6 +593,7 @@ class AppRepository(private val db: AppDatabase) {
             holidays = dao.holidays().map { Holiday(it.name, it.from, it.to) },
             grades = grades,
             exams = exams,
+            homework = homework,
             settings = AppSettings(
                 schoolYearEnd = meta.schoolYearEnd,
                 schoolYear = meta.schoolYear,
@@ -573,6 +620,7 @@ class AppRepository(private val db: AppDatabase) {
             dao.clearHolidays()
             dao.clearGrades()
             dao.clearExams()
+            dao.clearHomework()
             dao.clearBells()
             dao.clearDemoMarkers()
 
@@ -621,6 +669,11 @@ class AppRepository(private val db: AppDatabase) {
             dao.insertExams(
                 state.exams.map {
                     ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
+                },
+            )
+            dao.insertHomework(
+                state.homework.map {
+                    HomeworkEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
                 },
             )
             dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })

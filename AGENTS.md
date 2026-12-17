@@ -18,12 +18,12 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Výchozí rozvrh se nikdy nepřepisuje suplováním. Suplování je `DayException` vázaná na datum.
 - Dvojhodinovka se spojuje jen při stejné trojici předmět + učitel + místnost a navazujících slotech.
 - Známka `x-` má hodnotu `x + 0.5`; hvězdička `*` do průměru nevstupuje; váha je 1–10.
-- Písemka se po uložení znovu naváže na první hodinu předmětu v daný den. Po vložení známky dostane `gradeId` a zmizí z aktivních.
+- Písemka i domácí úkol se po uložení navážou na zvolenou hodinu předmětu v daný den; pokud zvolená hodina zanikne, použije se první dostupná hodina předmětu. Po vložení známky dostane písemka `gradeId` a zmizí z aktivních.
 - Barva předmětu je hash názvu, ne náhodná.
 - Vzorová data jsou označená v tabulce `demo_markers`. `clearDemoData()` smaže jen označené položky a ponechá uživatelská data. Zvonění se do markerů počítá, ale `demoPresent` se podle něj nevyhodnocuje.
 - Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`.
-- Známky a písemky nesou `periodId` (`2025/2026-1`). Obrazovky a průměry používají `currentGrades` / `currentExams`; starší pololetí zůstávají v `grades` / `exams` jako archiv.
-- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 2 s migrací 1→2, která přidává `periodId` a pole školního roku; staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
+- Známky, písemky a domácí úkoly nesou `periodId` (`2025/2026-1`). Obrazovky a průměry používají `currentGrades` / `currentExams` / `currentHomework`; starší pololetí zůstávají v `grades` / `exams` / `homework` jako archiv.
+- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 3 s migracemi 1→2 (`periodId`, školní rok) a 2→3 (tabulka `homework`); staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
 - Nový školní rok archivuje známky a písemky. Předměty, na které archiv odkazuje, zůstávají i při volbě „nepřenášet předměty“.
 - Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
 - Notifikace se plánují přes WorkManager; plánovač nesmí shodit aplikaci, když WorkManager není inicializovaný.
@@ -42,7 +42,7 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 
 ## Release a Orion Store
 
-- Release tag `v1.0.2`, asset `skolnicek-1.0.2.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Release tag `v1.0.3`, asset `skolnicek-1.0.3.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
 - APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

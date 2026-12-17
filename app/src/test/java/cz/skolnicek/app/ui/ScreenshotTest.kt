@@ -45,6 +45,13 @@ class ScreenshotTest {
 
     @Test
     fun captureStoreScreenshots() {
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithText("Přeskočit").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("Tvůj rozvrh").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (compose.onAllNodesWithText("Přeskočit").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Přeskočit").performClick()
+        }
         waitForText("Tvůj rozvrh")
         capture("01-rozvrh")
 

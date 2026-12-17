@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Grade
 import cz.skolnicek.app.data.model.Grades
 import cz.skolnicek.app.data.model.Holiday
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.ResolvedLesson
@@ -245,6 +248,7 @@ fun ExamDialog(
     exam: Exam?,
     defaultDate: LocalDate,
     subjects: List<Subject>,
+    state: AppState? = null,
     onDismiss: () -> Unit,
     onSave: (Exam) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -253,6 +257,18 @@ fun ExamDialog(
     var date by remember { mutableStateOf(exam?.date ?: defaultDate.toString()) }
     var subjectId by remember { mutableStateOf(exam?.subjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
     var description by remember { mutableStateOf(exam?.description.orEmpty()) }
+    var lessonId by remember { mutableStateOf(exam?.lessonId) }
+    val parsedDate = ScheduleEngine.parseDate(date)
+    val choices = remember(state, date, subjectId) {
+        if (state == null) emptyList() else {
+            parsedDate?.let { ScheduleEngine.lessonChoices(state, it, subjectId) }.orEmpty()
+        }
+    }
+    LaunchedEffect(date, subjectId, choices) {
+        if (state != null && (lessonId == null || choices.none { it.lessonId == lessonId })) {
+            lessonId = choices.firstOrNull()?.lessonId
+        }
+    }
     val valid = title.isNotBlank() && subjectId.isNotBlank() && date.isNotBlank()
 
     AlertDialog(
@@ -278,6 +294,27 @@ fun ExamDialog(
                     options = subjects.map { it.id to "${it.name} (${it.abbr})" },
                     onSelect = { subjectId = it },
                 )
+                if (state != null && choices.isNotEmpty()) {
+                    DropdownField(
+                        label = "Hodina, ve které se píše",
+                        selected = lessonId,
+                        options = choices.map { it.lessonId to it.label },
+                        onSelect = { lessonId = it },
+                    )
+                    if (choices.size > 1) {
+                        Text(
+                            "Předmět má v tento den více hodin. Vyber konkrétní hodinu, aby bylo jasné, kdy se píše.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else if (state != null) {
+                    Text(
+                        "Předmět v tento den nemá hodinu. Písemka zůstane bez vazby na rozvrh.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it.take(1000) },
@@ -299,12 +336,129 @@ fun ExamDialog(
                             description = description.trim(),
                             subjectId = subjectId,
                             date = date,
-                            lessonId = exam?.lessonId,
+                            lessonId = lessonId,
                             gradeId = exam?.gradeId,
                         ),
                     )
                 },
             ) { Text(if (exam == null) "Naplánovat" else "Uložit změny") }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Smazat", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Zrušit") }
+            }
+        },
+    )
+}
+
+@Composable
+fun HomeworkDialog(
+    homework: Homework?,
+    defaultDate: LocalDate,
+    subjects: List<Subject>,
+    state: AppState,
+    onDismiss: () -> Unit,
+    onSave: (Homework) -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    var title by remember { mutableStateOf(homework?.title.orEmpty()) }
+    var date by remember { mutableStateOf(homework?.date ?: defaultDate.toString()) }
+    var subjectId by remember { mutableStateOf(homework?.subjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
+    var description by remember { mutableStateOf(homework?.description.orEmpty()) }
+    var done by remember { mutableStateOf(homework?.done ?: false) }
+    var lessonId by remember { mutableStateOf(homework?.lessonId) }
+    val parsedDate = ScheduleEngine.parseDate(date)
+    val choices = remember(state, date, subjectId) {
+        parsedDate?.let { ScheduleEngine.lessonChoices(state, it, subjectId) }.orEmpty()
+    }
+    LaunchedEffect(date, subjectId, choices) {
+        if (lessonId == null || choices.none { it.lessonId == lessonId }) {
+            lessonId = choices.firstOrNull()?.lessonId
+        }
+    }
+    val valid = title.isNotBlank() && subjectId.isNotBlank() && date.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (homework == null) "Nový domácí úkol" else "Upravit domácí úkol") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(100) },
+                    label = { Text("Název úkolu") },
+                    placeholder = { Text("Například Pracovní list 12") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DateField("Termín", date, { date = it })
+                DropdownField(
+                    label = "Předmět",
+                    selected = subjectId,
+                    options = subjects.map { it.id to "${it.name} (${it.abbr})" },
+                    onSelect = { subjectId = it },
+                )
+                if (choices.isNotEmpty()) {
+                    DropdownField(
+                        label = "Hodina, ke které se úkol váže",
+                        selected = lessonId,
+                        options = choices.map { it.lessonId to it.label },
+                        onSelect = { lessonId = it },
+                    )
+                    if (choices.size > 1) {
+                        Text(
+                            "Předmět má v tento den více hodin. Vyber konkrétní hodinu, aby bylo jasné, kdy úkol odevzdat.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    Text(
+                        "Předmět v tento den nemá hodinu. Úkol uložíme bez vazby na rozvrh.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(1000) },
+                    label = { Text("Popis úkolu") },
+                    placeholder = { Text("Co je potřeba udělat?") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = done, onCheckedChange = { done = it })
+                    Text("  Úkol je splněný", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onSave(
+                        Homework(
+                            id = homework?.id ?: UUID.randomUUID().toString(),
+                            title = title.trim(),
+                            description = description.trim(),
+                            subjectId = subjectId,
+                            date = date,
+                            lessonId = lessonId,
+                            done = done,
+                            periodId = homework?.periodId.orEmpty(),
+                        ),
+                    )
+                },
+            ) { Text(if (homework == null) "Přidat úkol" else "Uložit změny") }
         },
         dismissButton = {
             Row {

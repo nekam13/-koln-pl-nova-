@@ -30,8 +30,11 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -154,16 +157,18 @@ fun CardTitle(icon: ImageVector, title: String, trailing: @Composable (() -> Uni
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SubjectMark(subject: Subject, modifier: Modifier = Modifier, large: Boolean = false) {
     val palette = SubjectColors.paletteFor(subject.name)
     val dark = isDarkSurface()
     val container = Color(if (dark) palette.darkContainer else palette.lightContainer)
     val content = Color(if (dark) palette.darkContent else palette.lightContent)
+    val shape = if (large) MaterialShapes.Cookie4Sided.toShape() else RoundedCornerShape(13.dp)
     Box(
         modifier = modifier
             .size(if (large) 52.dp else 42.dp)
-            .background(container, RoundedCornerShape(if (large) 16.dp else 13.dp)),
+            .background(container, shape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -186,7 +191,7 @@ fun Tag(
     Surface(
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         modifier = modifier,
     ) {
         Text(

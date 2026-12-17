@@ -144,6 +144,46 @@ class ScheduleEngineTest {
     }
 
     @Test
+    fun `double lesson range covers both periods`() {
+        val state = DemoData.create(monday)
+        val date = LocalDate.of(2026, 3, 4)
+        val math = ScheduleEngine.scheduleForDate(state, date).lessons
+            .filter { it.subjectId == "mat" }
+        assertEquals(2, math.size)
+        assertEquals(
+            "${math.first().start}–${math.last().end}",
+            ScheduleEngine.lessonRange(state, date, math.first()),
+        )
+        assertEquals(1, ScheduleEngine.lessonChoices(state, date, "mat").size)
+        assertTrue(ScheduleEngine.lessonChoices(state, date, "mat").single().label.startsWith("H3–H4"))
+    }
+
+    @Test
+    fun `lesson choices distinguish two separate lessons of the same subject`() {
+        val state = DemoData.create(monday).copy(
+            schedule = listOf(
+                cz.skolnicek.app.data.model.Lesson("a", 1, 1, "mat", "Nováková", "204", "08:00", "08:45"),
+                cz.skolnicek.app.data.model.Lesson("b", 1, 2, "mat", "Zástup", "301", "08:55", "09:40"),
+            ),
+            exceptions = emptyList(),
+        )
+        val choices = ScheduleEngine.lessonChoices(state, monday, "mat")
+        assertEquals(2, choices.size)
+        assertTrue(choices[0].label.contains("Nováková").not())
+        assertTrue(choices[0].label.contains("H1"))
+        assertTrue(choices[1].label.contains("H2"))
+    }
+
+    @Test
+    fun `homework attaches to the selected lesson`() {
+        val state = DemoData.create(monday)
+        val date = LocalDate.of(2026, 3, 4)
+        val attached = ScheduleEngine.attachHomework(state, date).single()
+        assertNotNull(attached.lesson)
+        assertEquals("mat", attached.lesson?.subjectId)
+    }
+
+    @Test
     fun `exam attaches to a lesson of the same subject`() {
         val state = DemoData.create(monday)
         val exam = state.exams.single()

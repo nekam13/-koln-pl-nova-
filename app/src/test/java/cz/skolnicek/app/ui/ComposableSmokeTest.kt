@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.LessonGroup
 import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.Subject
@@ -49,6 +50,19 @@ class ComposableSmokeTest {
         compose.onNodeWithText("dvojhodinovka").assertIsDisplayed()
     }
 
+    @Test
+    fun lessonCardShowsHomework() {
+        val lesson = ResolvedLesson("a", "a", "mat", 1, "Nováková", "204", "08:00", "08:45")
+        val group = LessonGroup(lesson, "08:45", false, listOf("a"), 1)
+        val homework = Homework("h", "Pracovní list", "", "mat", "2026-03-02")
+        compose.setContent {
+            SkolnicekTheme(ThemeMode.LIGHT, AccentChoice.TEAL, false) {
+                val drag = remember { DragDropState() }
+                LessonCard(group, subject, emptyList(), drag, homework = listOf(homework)) {}
+            }
+        }
+        compose.onNodeWithText("DÚ: Pracovní list").assertIsDisplayed()
+    }
     @Test
     fun examCardShowsSubjectAndDate() {
         val exam = Exam("e", "Čtvrtletní práce", "Kapitola 4", "mat", "2026-03-04")

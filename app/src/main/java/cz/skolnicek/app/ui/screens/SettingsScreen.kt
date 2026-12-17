@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +41,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
@@ -199,7 +201,11 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     }
                 }
                 ui.syncStatus.fileName?.let { name ->
-                    val last = ui.syncStatus.lastSyncAt?.let { " · naposledy ${Czech.timeAgo(it)}" }.orEmpty()
+                    val last = if (ui.syncStatus.lastSyncAt > 0) {
+                        " · naposledy ${Czech.timeAgo(ui.syncStatus.lastSyncAt)}"
+                    } else {
+                        ""
+                    }
                     Text(
                         "Soubor: $name$last",
                         style = MaterialTheme.typography.labelSmall,
@@ -216,6 +222,19 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (ui.syncStatus.state == SyncState.PENDING) {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    Text(
+                        "Zapisuji změny do souboru…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -667,6 +686,14 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                FilledTonalButton(
+                    onClick = { viewModel.restartOnboarding() },
+                    modifier = Modifier.padding(top = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.School, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Spustit průvodce znovu")
+                }
             }
         }
     }

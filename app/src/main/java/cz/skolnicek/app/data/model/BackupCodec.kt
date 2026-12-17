@@ -3,6 +3,7 @@ package cz.skolnicek.app.data.model
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 object BackupCodec {
 
     private val json = Json {
@@ -62,6 +63,10 @@ object BackupCodec {
             errors += "Písemka musí mít název a existující předmět."
         }
         if (state.exams.any { !isIsoDate(it.date) }) errors += "Písemka má neplatné datum."
+        if (state.homework.any { it.id.isBlank() || it.title.isBlank() || it.subjectId !in subjectIds }) {
+            errors += "Domácí úkol musí mít název a existující předmět."
+        }
+        if (state.homework.any { !isIsoDate(it.date) }) errors += "Domácí úkol má neplatné datum."
         if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
             errors += "Zvonění obsahuje neplatný čas."
         }

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,17 +26,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
+import cz.skolnicek.app.ui.components.HomeworkCard
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.SectionTitle
 import cz.skolnicek.app.ui.dialogs.ExamDialog
 import cz.skolnicek.app.ui.dialogs.GradeDialog
+import cz.skolnicek.app.ui.dialogs.HomeworkDialog
 import cz.skolnicek.app.util.Czech
 
 @Composable
@@ -43,12 +47,21 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     val state = ui.state
     val active = remember(state.currentExams) { state.currentExams.filter { it.gradeId == null }.sortedBy { it.date } }
     val done = remember(state.currentExams) { state.currentExams.filter { it.gradeId != null }.sortedByDescending { it.date } }
+    val activeHomework = remember(state.currentHomework) {
+        state.currentHomework.filter { !it.done }.sortedBy { it.date }
+    }
+    val doneHomework = remember(state.currentHomework) {
+        state.currentHomework.filter { it.done }.sortedByDescending { it.date }
+    }
 
     var examOpen by remember { mutableStateOf(false) }
     var examBeingEdited by remember { mutableStateOf<Exam?>(null) }
     var gradeOpen by remember { mutableStateOf(false) }
     var gradeExam by remember { mutableStateOf<Exam?>(null) }
     var deleteTarget by remember { mutableStateOf<Exam?>(null) }
+    var homeworkOpen by remember { mutableStateOf(false) }
+    var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
+    var homeworkDeleteTarget by remember { mutableStateOf<Homework?>(null) }
 
     val listState = rememberLazyListState()
     val fabExpanded by remember {
@@ -109,13 +122,15 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
                 }
             } else {
                 items(active, key = { it.id }) { exam ->
-                    val lesson = ScheduleEngine.parseDate(exam.date)?.let { date ->
-                        ScheduleEngine.attachExams(state, date).firstOrNull { it.exam.id == exam.id }?.lesson
+                    val date = ScheduleEngine.parseDate(exam.date)
+                    val lesson = date?.let { day ->
+                        ScheduleEngine.attachExams(state, day).firstOrNull { it.exam.id == exam.id }?.lesson
                     }
                     ExamCard(
                         exam = exam,
                         subject = state.subject(exam.subjectId),
                         lesson = lesson,
+                        lessonRange = date?.let { ScheduleEngine.lessonRange(state, it, exam.lessonId) },
                         dragState = null,
                         onEdit = {
                             examBeingEdited = exam
@@ -131,7 +146,70 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
             }
             item {
                 SectionTitle(
-                    title = "Dokončené",
+                    title = "Domácí úkoly",
+                    trailing = if (activeHomework.isEmpty()) null else "${activeHomework.size} ${Czech.homework(activeHomework.size)}",
+                )
+                FilledTonalButton(
+                    onClick = {
+                        homeworkBeingEdited = null
+                        homeworkOpen = true
+                    },
+                    enabled = state.subjects.isNotEmpty(),
+                ) { Text("Přidat úkol") }
+            }
+            if (activeHomework.isEmpty()) {
+                item {
+                    Text(
+                        "Zatím žádný nesplněný úkol.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(activeHomework, key = { "homework-${it.id}" }) { item ->
+                    val date = ScheduleEngine.parseDate(item.date)
+                    val attached = date?.let { ScheduleEngine.attachHomework(state, it).firstOrNull { it.homework.id == item.id } }
+                    HomeworkCard(
+                        homework = item,
+                        subject = state.subject(item.subjectId),
+                        lesson = attached?.lesson,
+                        lessonRange = date?.let { ScheduleEngine.lessonRange(state, it, item.lessonId) },
+                        onEdit = {
+                            homeworkBeingEdited = item
+                            homeworkOpen = true
+                        },
+                        onToggle = { viewModel.toggleHomework(item.id) },
+                        onDelete = { homeworkDeleteTarget = item },
+                    )
+                }
+            }
+            if (doneHomework.isNotEmpty()) {
+                item {
+                    SectionTitle(
+                        title = "Splněné úkoly",
+                        trailing = "${doneHomework.size} ${Czech.homework(doneHomework.size)}",
+                    )
+                }
+                items(doneHomework, key = { "done-homework-${it.id}" }) { item ->
+                    val date = ScheduleEngine.parseDate(item.date)
+                    val attached = date?.let { ScheduleEngine.attachHomework(state, it).firstOrNull { it.homework.id == item.id } }
+                    HomeworkCard(
+                        homework = item,
+                        subject = state.subject(item.subjectId),
+                        lesson = attached?.lesson,
+                        lessonRange = date?.let { ScheduleEngine.lessonRange(state, it, item.lessonId) },
+                        onEdit = {
+                            homeworkBeingEdited = item
+                            homeworkOpen = true
+                        },
+                        onToggle = { viewModel.toggleHomework(item.id) },
+                        onDelete = { homeworkDeleteTarget = item },
+                    )
+                }
+            }
+            item {
+                SectionTitle(
+                    title = "Dokončené písemky",
                     trailing = if (done.isEmpty()) null else "${done.size} ${Czech.exams(done.size)}",
                 )
             }
@@ -168,6 +246,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
             exam = examBeingEdited,
             defaultDate = ui.selectedDate,
             subjects = state.subjects,
+            state = state,
             onDismiss = { examOpen = false },
             onSave = {
                 viewModel.saveExam(it)
@@ -189,6 +268,40 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
                 if (exam != null) viewModel.finishExam(exam, grade) else viewModel.saveGrade(grade)
                 gradeOpen = false
             },
+        )
+    }
+
+    if (homeworkOpen) {
+        HomeworkDialog(
+            homework = homeworkBeingEdited,
+            defaultDate = ui.selectedDate,
+            subjects = state.subjects,
+            state = state,
+            onDismiss = { homeworkOpen = false },
+            onSave = {
+                viewModel.saveHomework(it)
+                homeworkOpen = false
+            },
+            onDelete = homeworkBeingEdited?.let { item ->
+                {
+                    viewModel.deleteHomework(item.id)
+                    homeworkOpen = false
+                }
+            },
+        )
+    }
+
+    homeworkDeleteTarget?.let { item ->
+        ConfirmDialog(
+            title = "Smazat domácí úkol?",
+            text = "Úkol „${item.title}“ bude odstraněn. Ostatní data zůstanou zachovaná.",
+            confirmLabel = "Smazat",
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteHomework(item.id)
+                homeworkDeleteTarget = null
+            },
+            onDismiss = { homeworkDeleteTarget = null },
         )
     }
 

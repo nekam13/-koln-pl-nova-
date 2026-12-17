@@ -13,11 +13,13 @@ object ScheduleEngine {
     private val dayNamesFull = listOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle")
     private val dayNamesNominative = listOf("pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle")
     private val dayNamesGenitive = listOf("pondělí", "úterý", "středy", "čtvrtka", "pátku", "soboty", "neděle")
+    private val dayNamesAccusative = listOf("pondělí", "úterý", "středu", "čtvrtek", "pátek", "sobotu", "neděli")
 
     fun shortDay(dayOfWeek: Int): String = dayNamesShort[(dayOfWeek - 1).coerceIn(0, 6)]
     fun fullDay(dayOfWeek: Int): String = dayNamesFull[(dayOfWeek - 1).coerceIn(0, 6)]
     fun nominativeDay(dayOfWeek: Int): String = dayNamesNominative[(dayOfWeek - 1).coerceIn(0, 6)]
     fun genitiveDay(dayOfWeek: Int): String = dayNamesGenitive[(dayOfWeek - 1).coerceIn(0, 6)]
+    fun accusativeDay(dayOfWeek: Int): String = dayNamesAccusative[(dayOfWeek - 1).coerceIn(0, 6)]
 
     fun isWeekend(date: LocalDate): Boolean = date.dayOfWeek.value > 5
 
@@ -50,6 +52,9 @@ object ScheduleEngine {
 
     fun formattedDateShort(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("d. M. yyyy", czechLocale))
+
+    fun formattedDateDayMonth(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("d. MMMM", czechLocale))
 
     fun monthYear(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("LLLL yyyy", czechLocale))
@@ -145,6 +150,57 @@ object ScheduleEngine {
         }
     }
 
+    fun attachHomework(state: AppState, date: LocalDate): List<AttachedHomework> {
+        val iso = date.toString()
+        val lessons = lessonsForDate(state, date).filter { !it.dropped }
+        return state.currentHomework
+            .filter { it.date == iso }
+            .map { homework -> AttachedHomework(homework, lessonForHomework(homework, lessons)) }
+            .sortedBy { it.homework.title.lowercase(czechLocale) }
+    }
+
+    fun lessonForHomework(homework: Homework, lessons: List<ResolvedLesson>): ResolvedLesson? {
+        val lessonId = homework.lessonId
+        return if (lessonId != null) {
+            lessons.firstOrNull { it.id == lessonId || it.sourceId == lessonId }
+        } else {
+            lessons.firstOrNull { it.subjectId == homework.subjectId }
+        }
+    }
+
+    /** Možnosti vazby písemky/DÚ na konkrétní hodinu, včetně spojené dvojhodinovky. */
+    fun lessonChoices(state: AppState, date: LocalDate, subjectId: String): List<LessonChoice> {
+        val lessons = lessonsForDate(state, date)
+            .filter { !it.dropped && it.subjectId == subjectId }
+        return groupLessons(lessons).map { group ->
+            val slots = if (group.combined) {
+                "H${group.lesson.slot}–H${group.secondSlot}"
+            } else {
+                "H${group.lesson.slot}"
+            }
+            val room = group.lesson.room.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+            LessonChoice(
+                lessonId = group.lesson.sourceId,
+                label = "$slots · ${group.lesson.start}–${group.end}$room",
+            )
+        }
+    }
+
+    /** Celé časové rozmezí hodiny, u dvojhodinovky včetně druhé vyučovací hodiny. */
+    fun lessonRange(state: AppState, date: LocalDate, lesson: ResolvedLesson): String {
+        val group = groupLessons(lessonsForDate(state, date))
+            .firstOrNull { lesson.id in it.combinedIds || lesson.sourceId in it.combinedIds }
+        return if (group != null) "${group.lesson.start}–${group.end}" else "${lesson.start}–${lesson.end}"
+    }
+
+    fun lessonRange(state: AppState, date: LocalDate, lessonId: String?): String? {
+        if (lessonId.isNullOrBlank()) return null
+        val lesson = lessonsForDate(state, date).firstOrNull {
+            it.id == lessonId || it.sourceId == lessonId
+        } ?: return null
+        return lessonRange(state, date, lesson)
+    }
+
     fun groupLessons(lessons: List<ResolvedLesson>): List<LessonGroup> {
         val groups = mutableListOf<LessonGroup>()
         var index = 0
@@ -158,7 +214,7 @@ object ScheduleEngine {
                 first.teacher == second.teacher &&
                 first.room == second.room &&
                 first.end <= second.start
-            if (combines && second != null) {
+            if (combines) {
                 groups += LessonGroup(
                     lesson = first,
                     end = second.end,

@@ -8,6 +8,7 @@ import cz.skolnicek.app.data.model.AppSettings
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Grade
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.ScheduleEngine
@@ -86,6 +87,7 @@ class AppRepositoryTest {
         assertTrue(state.schedule.isEmpty())
         assertTrue(state.grades.isEmpty())
         assertTrue(state.exams.isEmpty())
+        assertTrue(state.homework.isEmpty())
         assertTrue(state.exceptions.isEmpty())
         assertEquals(10, state.settings.bells.size)
     }
@@ -123,6 +125,45 @@ class AppRepositoryTest {
         repository.finishExam(exam.id, Grade("grade-1", exam.subjectId, "1", 1, false, exam.date))
         repository.deleteGrade("grade-1")
         assertNull(repository.state.value.exams.first { it.id == exam.id }.gradeId)
+    }
+
+    @Test
+    fun `homework persists and can be marked done`() = runBlocking {
+        repository.load()
+        val homework = Homework(
+            id = "hw-1",
+            title = "Přinést sešit",
+            description = "Kontrola cvičení",
+            subjectId = "mat",
+            date = "2026-03-04",
+        )
+        repository.saveHomework(homework)
+        assertNotNull(repository.state.value.homework.firstOrNull { it.id == "hw-1" })
+        assertNotNull(repository.state.value.homework.first { it.id == "hw-1" }.lessonId)
+
+        repository.toggleHomework("hw-1")
+        assertTrue(repository.state.value.homework.first { it.id == "hw-1" }.done)
+
+        val second = AppRepository(db)
+        second.load()
+        assertTrue(second.state.value.homework.first { it.id == "hw-1" }.done)
+        second.deleteHomework("hw-1")
+        assertTrue(second.state.value.homework.none { it.id == "hw-1" })
+    }
+
+    @Test
+    fun `exam keeps an explicitly selected second lesson`() = runBlocking {
+        repository.load()
+        val date = LocalDate.of(2026, 3, 4)
+        val math = repository.state.value.schedule.filter { it.weekday == date.dayOfWeek.value && it.subjectId == "mat" }
+        val second = math[1]
+        val exam = repository.state.value.exams.single().copy(
+            id = "exam-second",
+            date = date.toString(),
+            lessonId = second.id,
+        )
+        repository.saveExam(exam)
+        assertEquals(second.id, repository.state.value.exams.first { it.id == "exam-second" }.lessonId)
     }
 
     @Test
@@ -228,6 +269,7 @@ class AppRepositoryTest {
         assertEquals(before.currentGrades.size, after.grades.count { it.periodId == before.periodId })
         assertTrue(after.holidays.isEmpty())
         assertTrue(after.exceptions.isEmpty())
+        assertTrue(after.homework.isEmpty())
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.LessonGroup
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.data.model.SubjectColors
@@ -38,6 +40,7 @@ fun LessonCard(
     subject: Subject,
     exams: List<Exam>,
     dragState: DragDropState,
+    homework: List<Homework> = emptyList(),
     onClick: () -> Unit,
 ) {
     val lesson = group.lesson
@@ -141,6 +144,26 @@ fun LessonCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             exam.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = content,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                homework.forEach { item ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Assignment,
+                            contentDescription = null,
+                            tint = content,
+                            modifier = Modifier.width(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (item.done) "Úkol splněn: ${item.title}" else "DÚ: ${item.title}",
                             style = MaterialTheme.typography.labelSmall,
                             color = content,
                             fontWeight = FontWeight.SemiBold,

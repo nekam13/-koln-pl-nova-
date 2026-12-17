@@ -78,6 +78,18 @@ data class Exam(
 )
 
 @Serializable
+data class Homework(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val subjectId: String,
+    val date: String,
+    val lessonId: String? = null,
+    val done: Boolean = false,
+    val periodId: String = "",
+)
+
+@Serializable
 data class Bell(
     val slot: Int,
     val start: String,
@@ -110,13 +122,14 @@ data class AppState(
     val holidays: List<Holiday> = emptyList(),
     val grades: List<Grade> = emptyList(),
     val exams: List<Exam> = emptyList(),
+    val homework: List<Homework> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val updatedAt: String? = null,
     val revision: Long = 0L,
 ) {
     val isEmpty: Boolean
         get() = subjects.isEmpty() && schedule.isEmpty() && grades.isEmpty() &&
-            exams.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
+            exams.isEmpty() && homework.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
 
     /** Identifikátor aktuálního pololetí, např. `2025/2026-1`. */
     val periodId: String
@@ -130,6 +143,10 @@ data class AppState(
     val currentExams: List<Exam>
         get() = exams.filter { it.periodId.isBlank() || it.periodId == periodId }
 
+    /** Domácí úkoly aktuálního pololetí. */
+    val currentHomework: List<Homework>
+        get() = homework.filter { it.periodId.isBlank() || it.periodId == periodId }
+
     /**
      * Doplnění chybějících údajů o školním roce a přiřazení starých záznamů
      * (bez `periodId`) aktuálnímu pololetí. Díky tomu jde bezpečně načíst
@@ -142,6 +159,7 @@ data class AppState(
             settings = normalizedSettings,
             grades = grades.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
             exams = exams.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
+            homework = homework.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
         )
     }
 
@@ -178,6 +196,16 @@ data class DaySchedule(
 data class AttachedExam(
     val exam: Exam,
     val lesson: ResolvedLesson?,
+)
+
+data class AttachedHomework(
+    val homework: Homework,
+    val lesson: ResolvedLesson?,
+)
+
+data class LessonChoice(
+    val lessonId: String,
+    val label: String,
 )
 
 data class LessonGroup(

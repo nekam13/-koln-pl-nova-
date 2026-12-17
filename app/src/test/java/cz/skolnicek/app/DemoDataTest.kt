@@ -20,6 +20,7 @@ class DemoDataTest {
         assertEquals(24, state.schedule.size)
         assertEquals(4, state.grades.size)
         assertEquals(1, state.exams.size)
+        assertEquals(1, state.homework.size)
         assertEquals(10, state.settings.bells.size)
         assertEquals("2026-06-30", state.settings.schoolYearEnd)
         assertEquals("2025/2026", state.settings.schoolYear)
@@ -36,6 +37,16 @@ class DemoDataTest {
         val attached = ScheduleEngine.attachExams(state, date).single()
         assertNotNull(attached.lesson)
         assertEquals(exam.lessonId, attached.lesson?.sourceId)
+    }
+
+    @Test
+    fun `demo homework is bound to a real lesson`() {
+        val state = DemoData.create(monday)
+        val homework = state.homework.single()
+        val date = LocalDate.parse(homework.date)
+        val attached = ScheduleEngine.attachHomework(state, date).single()
+        assertNotNull(attached.lesson)
+        assertEquals(homework.lessonId, attached.lesson?.sourceId)
     }
 
     @Test

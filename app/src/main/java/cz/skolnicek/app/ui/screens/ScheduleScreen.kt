@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -42,9 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.Exam
+import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
+import cz.skolnicek.app.ui.ScheduleGreeting
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.ConfirmDialog
@@ -52,6 +55,7 @@ import cz.skolnicek.app.ui.components.DragContainer
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
+import cz.skolnicek.app.ui.components.HomeworkCard
 import cz.skolnicek.app.ui.components.LessonCard
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
@@ -59,6 +63,7 @@ import cz.skolnicek.app.ui.components.SectionTitle
 import cz.skolnicek.app.ui.components.Tag
 import cz.skolnicek.app.ui.dialogs.ExamDialog
 import cz.skolnicek.app.ui.dialogs.GradeDialog
+import cz.skolnicek.app.ui.dialogs.HomeworkDialog
 import cz.skolnicek.app.ui.dialogs.LessonEditorSheet
 import cz.skolnicek.app.ui.dialogs.SubjectDialog
 import cz.skolnicek.app.util.Czech
@@ -94,6 +99,9 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
     var gradeExam by remember { mutableStateOf<Exam?>(null) }
     var subjectOpen by remember { mutableStateOf(false) }
     var examToDelete by remember { mutableStateOf<Exam?>(null) }
+    var homeworkOpen by remember { mutableStateOf(false) }
+    var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
+    var homeworkToDelete by remember { mutableStateOf<Homework?>(null) }
 
     val listState = rememberLazyListState()
     val fabExpanded by remember {
@@ -132,7 +140,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
                     PageHeader(
                         title = "Tvůj rozvrh",
                         eyebrow = ScheduleEngine.weekdayAndDate(date),
-                        subtitle = "Všechny dnešní plány na jednom místě.",
+                        subtitle = ScheduleGreeting.message(state, date),
                     )
                 }
                 item {
@@ -188,6 +196,16 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
                             },
                             onAddSubject = { subjectOpen = true },
                             onShowNormal = viewModel::showNormalSchedule,
+                            onAddHomework = {
+                                homeworkBeingEdited = null
+                                homeworkOpen = true
+                            },
+                            onEditHomework = {
+                                homeworkBeingEdited = it
+                                homeworkOpen = true
+                            },
+                            onToggleHomework = { viewModel.toggleHomework(it.id) },
+                            onDeleteHomework = { homeworkToDelete = it },
                         )
                     }
                 }
@@ -229,6 +247,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
             exam = examBeingEdited,
             defaultDate = date,
             subjects = state.subjects,
+            state = state,
             onDismiss = { examOpen = false },
             onSave = {
                 viewModel.saveExam(it)
@@ -249,6 +268,40 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
                 examToDelete = null
             },
             onDismiss = { examToDelete = null },
+        )
+    }
+
+    if (homeworkOpen) {
+        HomeworkDialog(
+            homework = homeworkBeingEdited,
+            defaultDate = date,
+            subjects = state.subjects,
+            state = state,
+            onDismiss = { homeworkOpen = false },
+            onSave = {
+                viewModel.saveHomework(it)
+                homeworkOpen = false
+            },
+            onDelete = homeworkBeingEdited?.let { item ->
+                {
+                    viewModel.deleteHomework(item.id)
+                    homeworkOpen = false
+                }
+            },
+        )
+    }
+
+    homeworkToDelete?.let { item ->
+        ConfirmDialog(
+            title = "Smazat domácí úkol?",
+            text = "Úkol „${item.title}“ bude odstraněn. Ostatní data zůstanou zachovaná.",
+            confirmLabel = "Smazat",
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteHomework(item.id)
+                homeworkToDelete = null
+            },
+            onDismiss = { homeworkToDelete = null },
         )
     }
 
@@ -293,6 +346,10 @@ private fun DayContent(
     onAddLesson: () -> Unit,
     onAddSubject: () -> Unit,
     onShowNormal: () -> Unit,
+    onAddHomework: () -> Unit,
+    onEditHomework: (Homework) -> Unit,
+    onToggleHomework: (Homework) -> Unit,
+    onDeleteHomework: (Homework) -> Unit,
 ) {
     val day = remember(state, date) { ScheduleEngine.scheduleForDate(state, date) }
     val normal = showingNormal && day.holiday != null
@@ -304,6 +361,8 @@ private fun DayContent(
         state.currentExams.filter { it.date == date.toString() && it.gradeId == null }
     }
     val attached = remember(state, date) { ScheduleEngine.attachExams(state, date) }
+    val attachedHomework = remember(state, date) { ScheduleEngine.attachHomework(state, date) }
+    val homeworkToday = attachedHomework.map { it.homework }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(
@@ -349,15 +408,24 @@ private fun DayContent(
 
             else -> groups.forEach { group ->
                 val subject = state.subject(group.lesson.subjectId)
-                val groupExams = examsToday.filter {
-                    it.lessonId == group.lesson.sourceId ||
-                        (it.lessonId == null && it.subjectId == group.lesson.subjectId)
+                val groupExams = examsToday.filter { exam ->
+                    val key = exam.lessonId
+                    if (key == null) exam.subjectId == group.lesson.subjectId else key in group.combinedIds
+                }
+                val groupHomework = homeworkToday.filter { item ->
+                    val key = item.lessonId
+                    if (key == null) {
+                        item.subjectId == group.lesson.subjectId
+                    } else {
+                        key in group.combinedIds
+                    }
                 }
                 LessonCard(
                     group = group,
                     subject = subject,
                     exams = groupExams,
                     dragState = dragState,
+                    homework = groupHomework,
                     onClick = { onOpenLesson(group.lesson) },
                 )
             }
@@ -376,10 +444,46 @@ private fun DayContent(
                     exam = exam,
                     subject = state.subject(exam.subjectId),
                     lesson = attached.firstOrNull { it.exam.id == exam.id }?.lesson,
+                    lessonRange = ScheduleEngine.lessonRange(state, date, exam.lessonId),
                     dragState = dragState,
                     onEdit = { onOpenExam(exam) },
                     onGrade = { onGradeExam(exam) },
                     onDelete = { onDeleteExam(exam) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle(
+                title = "Domácí úkoly",
+                trailing = if (homeworkToday.isEmpty()) null else "${homeworkToday.size} ${Czech.homework(homeworkToday.size)}",
+            )
+            if (hasSubjects) {
+                TextButton(onClick = onAddHomework) { Text("Přidat úkol") }
+            }
+        }
+        if (homeworkToday.isEmpty()) {
+            Text(
+                "Zatím žádný domácí úkol. Přidej ho k hodině a připomene se ti v rozvrhu.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            attachedHomework.forEach { attachedItem ->
+                val item = attachedItem.homework
+                HomeworkCard(
+                    homework = item,
+                    subject = state.subject(item.subjectId),
+                    lesson = attachedItem.lesson,
+                    lessonRange = attachedItem.lesson?.let {
+                        ScheduleEngine.lessonRange(state, date, it)
+                    },
+                    onEdit = { onEditHomework(item) },
+                    onToggle = { onToggleHomework(item) },
+                    onDelete = { onDeleteHomework(item) },
                 )
             }
         }

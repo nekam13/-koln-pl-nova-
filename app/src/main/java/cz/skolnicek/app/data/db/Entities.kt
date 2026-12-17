@@ -82,6 +82,18 @@ data class ExamEntity(
     val periodId: String,
 )
 
+@Entity(tableName = "homework")
+data class HomeworkEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String,
+    val subjectId: String,
+    val date: String,
+    val lessonId: String?,
+    val done: Boolean,
+    val periodId: String,
+)
+
 @Entity(tableName = "bells")
 data class BellEntity(
     @PrimaryKey val slot: Int,
