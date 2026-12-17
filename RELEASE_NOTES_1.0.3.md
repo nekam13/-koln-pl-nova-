@@ -1,5 +1,7 @@
 # Školníček 1.0.3
 
+> Toto vydání připravil AI agent OpenHands jménem uživatele.
+
 Aktualizace přidává **domácí úkoly**, úvodního **průvodce nastavením** a další vrstvu Material 3 Expressive. Databáze se plynule migruje z verze 2 na verzi 3, takže o rozvrh, známky, písemky ani nastavení nepřijdeš.
 
 <p align="center">
