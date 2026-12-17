@@ -6,13 +6,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,7 +70,10 @@ fun CalendarStrip(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             dates.forEach { date ->
                 val key = "date:$date"
                 DayCell(
@@ -112,14 +115,14 @@ private fun DayCell(
         tween(220),
         label = "day-content",
     )
-    val scale by animateFloatAsState(if (selected) 1.06f else 1f, tween(260), label = "day-scale")
+    val scale by animateFloatAsState(if (selected) 1.03f else 1f, tween(260), label = "day-scale")
     val shape = if (selected) expressiveShape(date.dayOfMonth) else RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
-            .aspectRatio(1f)
+            .heightIn(min = 60.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .background(container, shape)
-            .padding(4.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -127,12 +130,14 @@ private fun DayCell(
             text = ScheduleEngine.shortDay(date.dayOfWeek.value),
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = date.dayOfMonth.toString(),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = if (selected || today) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
             color = if (!selected && !today && date.dayOfWeek.value >= 6) {
                 MaterialTheme.colorScheme.onSurfaceVariant
             } else {

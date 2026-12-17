@@ -4,6 +4,13 @@ Balíček `cz.skolnicek.app`, release `v1.0.4`, asset `skolnicek-1.0.4.apk`.
 
 Tato verze přidává docházku, novou obrazovku Předměty s detailem, grafy vývoje známek, chytřejší doplňování učitelů a místností a adaptivní rozvržení pro tablety. Vše zůstává offline-first a plně v češtině.
 
+## Doladění rozhraní
+- Karty hodin se rozbalují klepnutím a nabízejí docházku přímo v kartě. Tlačítka **Pozdní**, **Absence** a **Brzký** se zobrazí až po skončení hodiny.
+- Tři segmenty docházky mají jasné ikony, popisek „do 10 min“ a po výběru se zvýrazní. Teplá mapa a legenda jsou přehlednější.
+- Přidávání předmětů, známek, absencí, písemek a úkolů je v rozbalovacím FAB menu. V seznamu předmětů už není přeplněná lišta ani tlačítko pro přidání u každé karty.
+- Souhrn předmětů je kompaktnější, takže seznam předmětů je vidět hned pod ním.
+- Kalendářní pruh se vejde i při větším systémovém písmu a tlačítko **Dnes** zůstává dostupné.
+
 ## Docházka a absence
 - Evidence absence, pozdního příchodu a brzkého odchodu přímo z rozvrhu.
 - Plánovaná absence dopředu pro zadaný rozsah dní, volitelně jen pro jeden předmět nebo hodinu.
@@ -36,5 +43,5 @@ Tato verze přidává docházku, novou obrazovku Předměty s detailem, grafy v�
 - Tlačítko **Smazat vzor** čistí i ukázkovou docházku a výsledné známky.
 
 ## Ověření
-- 101 JVM a Robolectric testů, včetně nových testů docházky, doporučování učitelů a místností a trendů známek.
+- 104 JVM a Robolectric testů, včetně nových testů docházky, rozbalovacího FAB menu a trendů známek.
 - Ověřené sestavení release APK a kontrola podpisu.

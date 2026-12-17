@@ -186,13 +186,22 @@ fun PageHeader(
 }
 
 @Composable
-fun SectionTitle(title: String, trailing: String? = null) {
+fun SectionTitle(
+    title: String,
+    trailing: String? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
         if (trailing != null) {
             Text(
                 text = trailing,
@@ -200,6 +209,7 @@ fun SectionTitle(title: String, trailing: String? = null) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        action?.invoke()
     }
 }
 

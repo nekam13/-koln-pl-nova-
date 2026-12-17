@@ -138,7 +138,7 @@ Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `k
 
 ## Testy
 
-- 101 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 104 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny i chování při volnu.
 
 ## Orion Store

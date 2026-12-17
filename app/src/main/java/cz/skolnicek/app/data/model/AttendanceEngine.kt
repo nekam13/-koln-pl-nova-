@@ -1,6 +1,7 @@
 package cz.skolnicek.app.data.model
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -174,6 +175,14 @@ object AttendanceEngine {
             else -> AttendanceDayStatus.OK
         }
         return AttendanceDay(date, status, lessons.size, missed, late, early, planned)
+    }
+
+    fun hasEnded(date: LocalDate, end: String, now: LocalDateTime = LocalDateTime.now()): Boolean {
+        val today = now.toLocalDate()
+        if (date.isBefore(today)) return true
+        if (date.isAfter(today)) return false
+        val endTime = ScheduleEngine.parseTime(end) ?: return false
+        return !now.toLocalTime().isBefore(endTime)
     }
 
     fun recordFor(

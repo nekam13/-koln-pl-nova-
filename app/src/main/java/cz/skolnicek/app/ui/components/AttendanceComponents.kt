@@ -1,7 +1,10 @@
 package cz.skolnicek.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,15 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -102,20 +102,22 @@ fun AttendanceHeatmap(
     state: AppState,
     subjectId: String? = null,
     today: LocalDate = LocalDate.now(),
+    days: Int = 30,
+    columns: Int = 6,
     modifier: Modifier = Modifier,
 ) {
-    val days = remember(state.currentAttendance, state.schedule, state.exceptions, state.holidays, subjectId, today) {
-        AttendanceEngine.lastDays(state, subjectId, today, 30)
+    val cells = remember(state.currentAttendance, state.schedule, state.exceptions, state.holidays, subjectId, today, days) {
+        AttendanceEngine.lastDays(state, subjectId, today, days)
     }
     var selected by remember { mutableStateOf<AttendanceDay?>(null) }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Posledních 30 dní",
+            "Posledních $days dní",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        days.chunked(6).forEach { row ->
+        cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { day ->
                     HeatmapCell(day = day, onClick = { selected = day })
@@ -187,80 +189,96 @@ private fun LegendItem(icon: ImageVector, label: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AttendanceQuickRow(
+fun AttendanceCardFooter(
     record: AttendanceRecord?,
     onSelect: (AttendanceStatus?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember(record?.id, record?.status, record?.planned) { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        AttendanceFooterButton(
+            status = AttendanceStatus.LATE,
+            record = record,
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 24.dp),
+        )
+        AttendanceFooterButton(
+            status = AttendanceStatus.ABSENT,
+            record = record,
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 10.dp, bottomStart = 10.dp),
+        )
+        AttendanceFooterButton(
+            status = AttendanceStatus.EARLY,
+            record = record,
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(topStart = 10.dp, topEnd = 0.dp, bottomEnd = 24.dp, bottomStart = 10.dp),
+        )
+    }
+}
 
-    Column(modifier.fillMaxWidth().padding(start = 60.dp, end = 8.dp, top = 2.dp)) {
-        if (record?.planned == true) {
-            Tag(
-                "Plánovaná absence" + if (record.note.isNotBlank()) " · ${record.note}" else "",
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                content = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.size(4.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            AssistChip(
-                onClick = { expanded = !expanded },
-                label = {
+@Composable
+private fun AttendanceFooterButton(
+    status: AttendanceStatus,
+    record: AttendanceRecord?,
+    onSelect: (AttendanceStatus?) -> Unit,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+) {
+    val selected = record?.status == status
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        animationSpec = tween(220),
+        label = "attendance-segment-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(220),
+        label = "attendance-segment-content",
+    )
+    Surface(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .selectable(selected = selected, role = Role.Button, onClick = {
+                onSelect(if (selected) null else status)
+            }),
+        shape = shape,
+        color = container,
+        contentColor = content,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(status.icon(), contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = status.shortLabel(),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+                if (status != AttendanceStatus.ABSENT) {
                     Text(
-                        record?.status?.shortLabel() ?: "Docházka",
+                        text = "do 10 min",
                         style = MaterialTheme.typography.labelSmall,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        record?.status?.icon() ?: Icons.Rounded.EventBusy,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-            )
-            if (record != null) {
-                IconButton(onClick = { onSelect(null) }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Zrušit záznam docházky",
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-        if (expanded) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AttendanceStatus.entries.forEach { status ->
-                    FilterChip(
-                        selected = record != null && record.status == status && !record.planned,
-                        onClick = {
-                            val current = record
-                            onSelect(if (current != null && current.status == status && !current.planned) null else status)
-                            expanded = false
-                        },
-                        label = {
-                            Text(
-                                when (status) {
-                                    AttendanceStatus.LATE -> "Pozdní"
-                                    AttendanceStatus.ABSENT -> "Absence"
-                                    AttendanceStatus.EARLY -> "Brzký"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(status.icon(), contentDescription = null, modifier = Modifier.size(14.dp))
-                        },
+                        maxLines = 1,
                     )
                 }
             }
         }
     }
 }
+
 
 private fun AttendanceStatus.shortLabel(): String = when (this) {
     AttendanceStatus.LATE -> "Pozdní"

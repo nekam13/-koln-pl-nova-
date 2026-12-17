@@ -1,9 +1,20 @@
 package cz.skolnicek.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +29,8 @@ import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
+import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.LessonCard
 import cz.skolnicek.app.ui.theme.SkolnicekTheme
 import org.junit.Rule
@@ -96,6 +109,48 @@ class ComposableSmokeTest {
         compose.onNodeWithText("Po").assertIsDisplayed()
         compose.onNodeWithText("Ne").assertIsDisplayed()
         compose.onNodeWithText("březen 2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun lessonCardShowsAttendanceFooterOnlyWhenEnabled() {
+        val lesson = ResolvedLesson("a", "a", "mat", 1, "Nováková", "204", "08:00", "08:45")
+        val group = LessonGroup(lesson, "08:45", false, listOf("a"), null)
+        compose.setContent {
+            SkolnicekTheme(ThemeMode.LIGHT, AccentChoice.TEAL, false) {
+                val drag = remember { DragDropState() }
+                LessonCard(group, subject, emptyList(), drag, onAttendance = {}) {}
+            }
+        }
+        compose.onNodeWithText("Pozdní").assertIsDisplayed()
+        compose.onNodeWithText("Absence").assertIsDisplayed()
+        compose.onNodeWithText("Brzký").assertIsDisplayed()
+    }
+
+    @Test
+    fun expandableFabMenuRevealsActions() {
+        compose.setContent {
+            SkolnicekTheme(ThemeMode.LIGHT, AccentChoice.TEAL, false) {
+                var expanded by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxSize()) {
+                    ExpandableFabMenu(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = it },
+                        contentDescription = "Přidat známku nebo absenci",
+                        actions = listOf(
+                            FabMenuAction("Přidat známku", Icons.Rounded.Add) {},
+                            FabMenuAction("Přidat absenci", Icons.Rounded.EventBusy) {},
+                        ),
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("expandable-fab-toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("Přidat známku", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Přidat absenci", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

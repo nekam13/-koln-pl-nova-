@@ -24,7 +24,7 @@ android {
         applicationId = "cz.skolnicek.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
+        versionCode = 6
         versionName = "1.0.4"
         vectorDrawables.useSupportLibrary = true
     }

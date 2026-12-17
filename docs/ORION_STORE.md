@@ -15,7 +15,7 @@ Tento dokument obsahuje vše, co Orion Store potřebuje k zařazení aplikace a 
 | Target SDK | 37 |
 | GitHub repo | `nekam13/skolni-planovac-md3` |
 | Release tag | `v1.0.3` |
-| APK asset | `skolnicek-1.0.3.apk` |
+| APK asset | `skolnicek-1.0.4.apk` |
 | Release keyword | `skolnicek` |
 | Velikost APK | 2,3 MB |
 | APK SHA-256 | `0ecea08b8d05f05033314bc89f2eaa27ea45205e007dddf4928d62ac71345ed0` |
@@ -47,11 +47,11 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 }
 ```
 
-`downloadUrl: "#"` znamená, že Orion má release dohledat sám z GitHubu. `releaseKeyword` musí odpovídat názvu APK assetu. Aktuální asset `skolnicek-1.0.3.apk` obsahuje `skolnicek`, takže filtr sedí.
+`downloadUrl: "#"` znamená, že Orion má release dohledat sám z GitHubu. `releaseKeyword` musí odpovídat názvu APK assetu. Aktuální asset `skolnicek-1.0.4.apk` obsahuje `skolnicek`, takže filtr sedí.
 
 ## Postup podání
 
-1. Ujisti se, že je commit s `assets/icon-512.png` a `assets/screenshots/` na `main` a že existuje release `v1.0.3` s assetem `skolnicek-1.0.3.apk`.
+1. Ujisti se, že je commit s `assets/icon-512.png` a `assets/screenshots/` na `main` a že existuje release `v1.0.4` s assetem `skolnicek-1.0.4.apk`.
 2. Otevři [RookieEnough/Orion-Data](https://github.com/RookieEnough/Orion-Data), vytvoř fork a přidej objekt z `orion-store.json` do `apps.json`.
 3. Otevři pull request s názvem `Add Školníček` a v popisu uveď package name, odkaz na release a že jde o offline aplikaci bez internetového oprávnění.
 4. Orion Data po sloučení spustí `Build Data Plane` a záznam se objeví v katalogu. Klient Orion Store ho načte při dalším obnovení katalogu.
@@ -69,9 +69,9 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 ## Ověření APK
 
 ```sh
-sha256sum skolnicek-1.0.3.apk
-apksigner verify --print-certs skolnicek-1.0.3.apk
-aapt2 dump badging skolnicek-1.0.3.apk | head
+sha256sum skolnicek-1.0.4.apk
+apksigner verify --print-certs skolnicek-1.0.4.apk
+aapt2 dump badging skolnicek-1.0.4.apk | head
 ```
 
 Očekávané hodnoty:

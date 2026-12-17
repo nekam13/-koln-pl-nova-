@@ -1,6 +1,12 @@
 package cz.skolnicek.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.AttendanceRecord
+import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.LessonGroup
@@ -41,6 +49,8 @@ fun LessonCard(
     exams: List<Exam>,
     dragState: DragDropState,
     homework: List<Homework> = emptyList(),
+    attendance: AttendanceRecord? = null,
+    onAttendance: ((AttendanceStatus?) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val lesson = group.lesson
@@ -63,118 +73,130 @@ fun LessonCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.width(48.dp)) {
-                Text(
-                    lesson.start,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = content,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    group.end,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = content.copy(alpha = 0.7f),
-                )
-            }
-            SubjectMark(subject)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+        Column {
+            Row(
+                modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.width(48.dp)) {
                     Text(
-                        subject.name,
+                        lesson.start,
                         style = MaterialTheme.typography.titleSmall,
                         color = content,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     )
-                    if (group.combined) {
-                        Tag("dvojhodinovka", container = MaterialTheme.colorScheme.secondaryContainer)
-                    }
-                }
-                val slotText = if (lesson.slot == 0) "H0" else "H${lesson.slot}"
-                Text(
-                    text = "${lesson.teacher.ifBlank { "Učitel není zadán" }} · " +
-                        if (group.combined) "$slotText–H${group.secondSlot}" else slotText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = content.copy(alpha = 0.85f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    if (lesson.dropped) {
-                        Tag(
-                            "Odpadá",
-                            container = MaterialTheme.colorScheme.errorContainer,
-                            content = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                    if (lesson.changed && !lesson.dropped) Tag("Změna")
-                    if (lesson.note.isNotBlank()) {
-                        Tag(
-                            lesson.note,
-                            container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                    }
                     Text(
-                        lesson.room.ifBlank { "Bez místnosti" },
+                        group.end,
                         style = MaterialTheme.typography.labelSmall,
-                        color = content.copy(alpha = 0.75f),
+                        color = content.copy(alpha = 0.7f),
                     )
                 }
-                exams.forEach { exam ->
+                SubjectMark(subject)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.EditNote,
-                            contentDescription = null,
-                            tint = content,
-                            modifier = Modifier.width(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
                         Text(
-                            exam.title,
-                            style = MaterialTheme.typography.labelSmall,
+                            subject.name,
+                            style = MaterialTheme.typography.titleSmall,
                             color = content,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        if (group.combined) {
+                            Tag("dvojhodinovka", container = MaterialTheme.colorScheme.secondaryContainer)
+                        }
                     }
-                }
-                homework.forEach { item ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    val slotText = if (lesson.slot == 0) "H0" else "H${lesson.slot}"
+                    Text(
+                        text = "${lesson.teacher.ifBlank { "Učitel není zadán" }} · " +
+                            if (group.combined) "$slotText–H${group.secondSlot}" else slotText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = 0.85f),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(top = 4.dp),
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Assignment,
-                            contentDescription = null,
-                            tint = content,
-                            modifier = Modifier.width(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
+                        if (lesson.dropped) {
+                            Tag(
+                                "Odpadá",
+                                container = MaterialTheme.colorScheme.errorContainer,
+                                content = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                        if (lesson.changed && !lesson.dropped) Tag("Změna")
+                        if (lesson.note.isNotBlank()) {
+                            Tag(
+                                lesson.note,
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
                         Text(
-                            if (item.done) "Úkol splněn: ${item.title}" else "DÚ: ${item.title}",
+                            lesson.room.ifBlank { "Bez místnosti" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = content,
-                            fontWeight = FontWeight.SemiBold,
+                            color = content.copy(alpha = 0.75f),
                         )
                     }
+                    exams.forEach { exam ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.EditNote,
+                                contentDescription = null,
+                                tint = content,
+                                modifier = Modifier.width(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                exam.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = content,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    homework.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Assignment,
+                                contentDescription = null,
+                                tint = content,
+                                modifier = Modifier.width(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (item.done) "Úkol splněn: ${item.title}" else "DÚ: ${item.title}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = content,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
+                DragHandle(
+                    state = dragState,
+                    item = DragItem(DragKind.LESSON, lesson.sourceId, subject.name),
+                )
             }
-            DragHandle(
-                state = dragState,
-                item = DragItem(DragKind.LESSON, lesson.sourceId, subject.name),
-            )
+            AnimatedVisibility(
+                visible = onAttendance != null,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
+            ) {
+                AttendanceCardFooter(
+                    record = attendance,
+                    onSelect = onAttendance ?: {},
+                )
+            }
         }
     }
 }

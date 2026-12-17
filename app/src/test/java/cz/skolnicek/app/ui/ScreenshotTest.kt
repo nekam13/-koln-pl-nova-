@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.skolnicek.app.MainActivity
 import org.junit.Rule
@@ -63,6 +65,10 @@ class ScreenshotTest {
         compose.onNodeWithText("Písemky").performClick()
         waitForText("Čeká tě")
         capture("02-pisemky")
+        compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(600)
+        capture("07-fab-menu")
+        compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
 
         compose.onNodeWithText("Předměty").performClick()
         waitForText("Celkový vážený průměr")

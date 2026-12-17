@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class AttendanceEngineTest {
 
@@ -55,6 +56,17 @@ class AttendanceEngineTest {
         val summary = AttendanceEngine.summary(state, "mat", AttendanceScope.SEMESTER, monday)
         assertTrue(summary.totalLessons > 0)
         assertTrue(summary.records.all { it.subjectId == "mat" })
+    }
+
+    @Test
+    fun `attendance actions appear only after the lesson ends`() {
+        val date = LocalDate.of(2026, 3, 2)
+        assertFalse(AttendanceEngine.hasEnded(date, "08:45", LocalDateTime.of(2026, 3, 2, 8, 44)))
+        assertTrue(AttendanceEngine.hasEnded(date, "08:45", LocalDateTime.of(2026, 3, 2, 8, 45)))
+        assertTrue(AttendanceEngine.hasEnded(date, "08:45", LocalDateTime.of(2026, 3, 2, 9, 0)))
+        assertTrue(AttendanceEngine.hasEnded(date.minusDays(1), "08:45", LocalDateTime.of(2026, 3, 2, 7, 0)))
+        assertFalse(AttendanceEngine.hasEnded(date.plusDays(1), "08:45", LocalDateTime.of(2026, 3, 2, 23, 59)))
+        assertFalse(AttendanceEngine.hasEnded(date, "neplatný čas", LocalDateTime.of(2026, 3, 2, 23, 59)))
     }
 
     @Test

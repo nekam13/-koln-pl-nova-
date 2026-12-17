@@ -29,16 +29,16 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +55,6 @@ import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.ScheduleGreeting
 import cz.skolnicek.app.ui.UiState
-import cz.skolnicek.app.ui.components.AttendanceQuickRow
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DragContainer
@@ -76,6 +75,8 @@ import cz.skolnicek.app.ui.dialogs.LessonEditorSheet
 import cz.skolnicek.app.ui.dialogs.SubjectDialog
 import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 
 @Composable
 fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false) {
@@ -122,12 +123,6 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
     }
 
     val listState = rememberLazyListState()
-    val fabExpanded by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 64
-        }
-    }
-
     val renderDay: @Composable () -> Unit = {
         AnimatedContent(
             targetState = date,
@@ -187,22 +182,6 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
     }
 
     Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (hasSubjects) {
-                        editorLesson = null
-                        editorNew = true
-                        editorOpen = true
-                    } else {
-                        subjectOpen = true
-                    }
-                },
-                expanded = fabExpanded,
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(if (hasSubjects) "Přidat hodinu" else "Přidat předmět") },
-            )
-        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { inner ->
         DragContainer(dragState, Modifier.fillMaxSize().padding(inner)) {
@@ -459,6 +438,12 @@ private fun DayContent(
     onToggleHomework: (Homework) -> Unit,
     onDeleteHomework: (Homework) -> Unit,
 ) {
+    val now by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(30_000)
+        }
+    }
     val day = remember(state, date) { ScheduleEngine.scheduleForDate(state, date) }
     val normal = showingNormal && day.holiday != null
     val lessons = remember(state, date, normal) {
@@ -476,6 +461,14 @@ private fun DayContent(
         SectionTitle(
             title = "Vyučování",
             trailing = if (lessons.isEmpty()) null else "${lessons.size} ${Czech.lessons(lessons.size)}",
+            action = {
+                IconButton(onClick = if (hasSubjects) onAddLesson else onAddSubject) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = if (hasSubjects) "Přidat hodinu" else "Přidat předmět",
+                    )
+                }
+            },
         )
         when {
             day.holiday != null && !normal -> SectionCard {
@@ -528,20 +521,27 @@ private fun DayContent(
                         key in group.combinedIds
                     }
                 }
+                val attendanceVisible = attendanceEnabled && !group.lesson.dropped &&
+                    AttendanceEngine.hasEnded(date, group.end, now)
+                val attendanceHandler: ((AttendanceStatus?) -> Unit)? = if (attendanceVisible) {
+                    { status -> onAttendance(group.lesson, status) }
+                } else {
+                    null
+                }
                 LessonCard(
                     group = group,
                     subject = subject,
                     exams = groupExams,
                     dragState = dragState,
                     homework = groupHomework,
+                    attendance = if (attendanceVisible) {
+                        AttendanceEngine.recordFor(state.currentAttendance, date, group.lesson)
+                    } else {
+                        null
+                    },
+                    onAttendance = attendanceHandler,
                     onClick = { onOpenLesson(group.lesson) },
                 )
-                if (attendanceEnabled && !group.lesson.dropped) {
-                    AttendanceQuickRow(
-                        record = AttendanceEngine.recordFor(state.currentAttendance, date, group.lesson),
-                        onSelect = { onAttendance(group.lesson, it) },
-                    )
-                }
             }
         }
         if (normal) {

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.skolnicek.app.data.model.Grades
@@ -35,6 +36,7 @@ import kotlin.math.max
 fun GradeTrendChart(
     buckets: List<TrendBucket>,
     modifier: Modifier = Modifier,
+    chartHeight: Dp = 156.dp,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
@@ -48,7 +50,7 @@ fun GradeTrendChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(156.dp)
+                .height(chartHeight)
                 .padding(top = 6.dp)
                 .semantics { contentDescription = description },
         ) {

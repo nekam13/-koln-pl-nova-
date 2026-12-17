@@ -1,28 +1,25 @@
 package cz.skolnicek.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.Exam
@@ -32,6 +29,8 @@ import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.EmptyState
+import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.ExamCard
 import cz.skolnicek.app.ui.components.HomeworkCard
 import cz.skolnicek.app.ui.components.PageHeader
@@ -62,33 +61,11 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     var homeworkOpen by remember { mutableStateOf(false) }
     var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
     var homeworkDeleteTarget by remember { mutableStateOf<Homework?>(null) }
+    var fabExpanded by rememberSaveable { mutableStateOf(false) }
 
-    val listState = rememberLazyListState()
-    val fabExpanded by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 64
-        }
-    }
-
-    Scaffold(
-        floatingActionButton = {
-            if (state.subjects.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        examBeingEdited = null
-                        examOpen = true
-                    },
-                    expanded = fabExpanded,
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Přidat písemku") },
-                )
-            }
-        },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { inner ->
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(inner),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -149,13 +126,6 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
                     title = "Domácí úkoly",
                     trailing = if (activeHomework.isEmpty()) null else "${activeHomework.size} ${Czech.homework(activeHomework.size)}",
                 )
-                FilledTonalButton(
-                    onClick = {
-                        homeworkBeingEdited = null
-                        homeworkOpen = true
-                    },
-                    enabled = state.subjects.isNotEmpty(),
-                ) { Text("Přidat úkol") }
             }
             if (activeHomework.isEmpty()) {
                 item {
@@ -232,6 +202,33 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
                     )
                 }
             }
+        }
+
+        if (state.subjects.isNotEmpty()) {
+            ExpandableFabMenu(
+                expanded = fabExpanded,
+                onExpandedChange = { fabExpanded = it },
+                contentDescription = "Přidat písemku nebo úkol",
+                actions = listOf(
+                    FabMenuAction(
+                        label = "Přidat písemku",
+                        icon = Icons.Rounded.EditNote,
+                        onClick = {
+                            examBeingEdited = null
+                            examOpen = true
+                        },
+                    ),
+                    FabMenuAction(
+                        label = "Přidat úkol",
+                        icon = Icons.AutoMirrored.Rounded.Assignment,
+                        onClick = {
+                            homeworkBeingEdited = null
+                            homeworkOpen = true
+                        },
+                    ),
+                ),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            )
         }
     }
 
