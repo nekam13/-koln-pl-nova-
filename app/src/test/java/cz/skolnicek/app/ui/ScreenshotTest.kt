@@ -50,6 +50,7 @@ class ScreenshotTest {
                 compose.onAllNodesWithText("Tvůj rozvrh").fetchSemanticsNodes().isNotEmpty()
         }
         if (compose.onAllNodesWithText("Přeskočit").fetchSemanticsNodes().isNotEmpty()) {
+            capture("05-uvitani")
             compose.onNodeWithText("Přeskočit").performClick()
         }
         waitForText("Tvůj rozvrh")

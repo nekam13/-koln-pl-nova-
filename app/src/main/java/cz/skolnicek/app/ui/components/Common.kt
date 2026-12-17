@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +51,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,7 +69,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PageHeader(
     title: String,
@@ -74,30 +77,69 @@ fun PageHeader(
     eyebrow: String? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        if (eyebrow != null) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer,
+                    ),
+                ),
+            ),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 30.dp, y = (-34).dp)
+                .size(118.dp)
+                .background(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    MaterialShapes.Cookie12Sided.toShape(),
+                ),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-24).dp, y = 34.dp)
+                .size(92.dp)
+                .background(
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f),
+                    MaterialShapes.Clover8Leaf.toShape(),
+                ),
+        )
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            if (eyebrow != null) {
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
+                text = title,
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-        }
-        Text(text = title, style = MaterialTheme.typography.displaySmall)
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (actions != null) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                actions()
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (actions != null) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    actions()
+                }
             }
         }
     }
@@ -139,6 +181,7 @@ fun SectionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CardTitle(icon: ImageVector, title: String, trailing: @Composable (() -> Unit)? = null) {
     Row(
@@ -146,7 +189,19 @@ fun CardTitle(icon: ImageVector, title: String, trailing: @Composable (() -> Uni
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .background(MaterialTheme.colorScheme.secondaryContainer, expressiveShape(title.hashCode())),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -162,9 +217,9 @@ fun CardTitle(icon: ImageVector, title: String, trailing: @Composable (() -> Uni
 fun SubjectMark(subject: Subject, modifier: Modifier = Modifier, large: Boolean = false) {
     val palette = SubjectColors.paletteFor(subject.name)
     val dark = isDarkSurface()
-    val container = Color(if (dark) palette.darkContainer else palette.lightContainer)
-    val content = Color(if (dark) palette.darkContent else palette.lightContent)
-    val shape = if (large) MaterialShapes.Cookie4Sided.toShape() else RoundedCornerShape(13.dp)
+    val container = Color(if (dark) palette.darkAccent else palette.lightAccent)
+    val content = Color(0xFF161616)
+    val shape = expressiveShape(subject.name.hashCode())
     Box(
         modifier = modifier
             .size(if (large) 52.dp else 42.dp)
@@ -181,6 +236,7 @@ fun SubjectMark(subject: Subject, modifier: Modifier = Modifier, large: Boolean 
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Tag(
     text: String,
@@ -191,7 +247,7 @@ fun Tag(
     Surface(
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(50),
+        shape = MaterialShapes.Pill.toShape(),
         modifier = modifier,
     ) {
         Text(
@@ -216,11 +272,12 @@ fun EmptyState(
         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(44.dp),
+        ExpressiveBadge(
+            icon = icon,
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            seed = title.hashCode(),
+            size = 58,
         )
         Spacer(Modifier.height(10.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

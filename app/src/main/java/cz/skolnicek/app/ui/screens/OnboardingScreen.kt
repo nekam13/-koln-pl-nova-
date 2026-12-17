@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.SchoolPeriods
@@ -207,25 +210,52 @@ private fun StepDots(step: Int) {
 private fun WelcomeStep(ui: UiState, viewModel: MainViewModel) {
     Box(
         modifier = Modifier
-            .size(96.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie4Sided.toShape()),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer,
+                    ),
+                ),
+            ),
     ) {
-        Icon(
-            Icons.Rounded.School,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(48.dp),
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 28.dp, y = (-30).dp)
+                .size(112.dp)
+                .background(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    MaterialShapes.Cookie12Sided.toShape(),
+                ),
         )
+        Column(Modifier.padding(20.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie4Sided.toShape()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.School,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(44.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Vítej ve Školníčku", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Rozvrh, suplování, písemky, známky i domácí úkoly na jednom místě. Všechno funguje offline a data zůstávají v tvém zařízení.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
     }
-    Spacer(Modifier.height(18.dp))
-    Text("Vítej ve Školníčku", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-    Text(
-        "Rozvrh, suplování, písemky, známky i domácí úkoly na jednom místě. Všechno funguje offline a data zůstávají v tvém zařízení.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 6.dp),
-    )
+    Spacer(Modifier.height(14.dp))
     OnboardingCard {
         Text("Vzhled", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(

@@ -35,6 +35,8 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Tonální plochy (`surfaceContainer*`), žádné `OutlinedCard`/`BorderStroke`; primární akce jako `FilledTonalButton` nebo ExtendedFAB.
 - Přístupnost: každé ikonové tlačítko má `contentDescription`.
 - Obrazovky: `Rozvrh`, `Písemky`, `Známky`, `Nastavení` ve `NavigationBar`.
+- Expresivní vrstva: `PageHeader` má gradientní hero s dekorativními `MaterialShapes`, `expressiveShape(seed)` vybírá stabilní tvar pro předměty, kalendář, statistiky a ikony. Neměň náhodně tvary ani barvy mimo hash předmětu.
+- Screenshoty se generují testem `ScreenshotTest` do `app/build/screenshots` a kopírují na stejné cesty `assets/screenshots/`; onboarding je `05-uvitani.png`.
 
 ## Testy
 

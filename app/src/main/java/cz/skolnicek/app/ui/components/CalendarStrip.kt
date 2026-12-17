@@ -1,5 +1,8 @@
 package cz.skolnicek.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,20 +95,28 @@ private fun DayCell(
     hovered: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val container = when {
+    val targetContainer = when {
         hovered -> MaterialTheme.colorScheme.tertiaryContainer
         selected -> MaterialTheme.colorScheme.primary
         today -> MaterialTheme.colorScheme.secondaryContainer
         else -> Color.Transparent
     }
-    val content = when {
-        selected -> MaterialTheme.colorScheme.onPrimary
-        today -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val container by animateColorAsState(targetContainer, tween(260), label = "day-container")
+    val content by animateColorAsState(
+        when {
+            selected -> MaterialTheme.colorScheme.onPrimary
+            today -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        tween(220),
+        label = "day-content",
+    )
+    val scale by animateFloatAsState(if (selected) 1.06f else 1f, tween(260), label = "day-scale")
+    val shape = if (selected) expressiveShape(date.dayOfMonth) else RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
-            .background(container, RoundedCornerShape(16.dp))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(container, shape)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

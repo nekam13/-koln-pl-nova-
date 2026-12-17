@@ -18,7 +18,7 @@ Tento dokument obsahuje vše, co Orion Store potřebuje k zařazení aplikace a 
 | APK asset | `skolnicek-1.0.3.apk` |
 | Release keyword | `skolnicek` |
 | Velikost APK | 2,3 MB |
-| APK SHA-256 | `cb4be8e730abffd9a4283de88ff7257b8fab65e77e3fea359926490e42db0693` |
+| APK SHA-256 | `0ecea08b8d05f05033314bc89f2eaa27ea45205e007dddf4928d62ac71345ed0` |
 | Podpis SHA-256 | `7f297f487bac07acc642c60c9a0875bee7b546f088421899495aee919dc8c5fd` |
 | Internet permission | ne (čistě offline) |
 
@@ -41,7 +41,7 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
   "packageName": "cz.skolnicek.app",
   "category": "Education",
   "platform": "Android",
-  "size": "1.9 MB",
+  "size": "2.3 MB",
   "author": "nekam13",
   "screenshots": ["…"]
 }

@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -60,6 +63,7 @@ import cz.skolnicek.app.ui.components.LessonCard
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.SectionTitle
+import cz.skolnicek.app.ui.components.StatTile
 import cz.skolnicek.app.ui.components.Tag
 import cz.skolnicek.app.ui.dialogs.ExamDialog
 import cz.skolnicek.app.ui.dialogs.GradeDialog
@@ -103,6 +107,16 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
     var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
     var homeworkToDelete by remember { mutableStateOf<Homework?>(null) }
 
+    val lessonsToday = remember(state, date) {
+        ScheduleEngine.scheduleForDate(state, date).lessons.count { !it.dropped }
+    }
+    val examsToday = remember(state, date) {
+        state.currentExams.count { it.date == date.toString() && it.gradeId == null }
+    }
+    val openHomeworkCount = remember(state.currentHomework) {
+        state.currentHomework.count { !it.done }
+    }
+
     val listState = rememberLazyListState()
     val fabExpanded by remember {
         derivedStateOf {
@@ -139,7 +153,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
                 item {
                     PageHeader(
                         title = "Tvůj rozvrh",
-                        eyebrow = ScheduleEngine.weekdayAndDate(date),
+                        eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
                         subtitle = ScheduleGreeting.message(state, date),
                     )
                 }
@@ -153,6 +167,40 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
                         onNextWeek = viewModel::nextWeek,
                         onToday = viewModel::today,
                     )
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatTile(
+                            value = lessonsToday.toString(),
+                            label = "hodin",
+                            icon = Icons.Rounded.Schedule,
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                            seed = 11,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatTile(
+                            value = examsToday.toString(),
+                            label = "písemek",
+                            icon = Icons.Rounded.EditNote,
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            seed = 27,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatTile(
+                            value = openHomeworkCount.toString(),
+                            label = "úkolů",
+                            icon = Icons.AutoMirrored.Rounded.Assignment,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            seed = 43,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 item {
                     AnimatedContent(

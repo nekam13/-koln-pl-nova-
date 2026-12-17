@@ -76,6 +76,10 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 | --- | --- |
 | ![Známky](assets/screenshots/03-znamky.png) | ![Nastavení](assets/screenshots/04-nastaveni.png) |
 
+| Uvítání a průvodce |
+| --- |
+| ![Uvítání](assets/screenshots/05-uvitani.png) |
+
 ## Architektura
 
 ```

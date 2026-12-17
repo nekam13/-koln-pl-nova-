@@ -1,6 +1,8 @@
 package cz.skolnicek.app.ui.screens
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,6 +55,7 @@ import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.SectionTitle
 import cz.skolnicek.app.ui.components.SubjectMark
 import cz.skolnicek.app.ui.components.Tag
+import cz.skolnicek.app.ui.components.expressiveShape
 import cz.skolnicek.app.ui.dialogs.GradeDialog
 import cz.skolnicek.app.ui.dialogs.SubjectDialog
 import cz.skolnicek.app.util.Czech
@@ -109,25 +113,39 @@ fun GradesScreen(ui: UiState, viewModel: MainViewModel) {
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        Grades.formatAverage(overall),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "ze všech známek",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(86.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                expressiveShape(overall?.hashCode() ?: 5),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            Grades.formatAverage(overall),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Column {
+                        Text(
+                            "ze všech známek",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Hvězdička je jen pro radost, výpočet nemění.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                Text(
-                    "Hvězdička je jen pro radost, výpočet nemění.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (currentGrades.isEmpty() && state.grades.isNotEmpty()) {
                     Text(
                         "V tomto pololetí zatím nejsou známky. Starší pololetí zůstávají v archivu v Nastavení.",
