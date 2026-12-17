@@ -24,10 +24,11 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -338,13 +339,6 @@ private fun SubjectsOverview(
                     title = "Předměty",
                     eyebrow = "Přehled, který drží krok",
                     subtitle = "${SchoolPeriods.label(state.settings)} · průměry, vývoj a absence na jednom místě.",
-                    actions = {
-                        AssistChip(
-                            onClick = onAddSubject,
-                            label = { Text("Přidat předmět") },
-                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        )
-                    },
                 )
             }
             item {
@@ -391,11 +385,16 @@ private fun SubjectsOverview(
         ExpandableFabMenu(
             expanded = fabExpanded,
             onExpandedChange = { fabExpanded = it },
-            contentDescription = "Přidat známku nebo absenci",
+            contentDescription = "Přidat předmět, známku nebo absenci",
             actions = listOf(
                 FabMenuAction(
+                    label = "Přidat předmět",
+                    icon = Icons.Rounded.LibraryAdd,
+                    onClick = onAddSubject,
+                ),
+                FabMenuAction(
                     label = "Přidat známku",
-                    icon = Icons.Rounded.Add,
+                    icon = Icons.Rounded.Grade,
                     onClick = {
                         if (state.subjects.isEmpty()) onAddSubject() else onAddGrade(null)
                     },
