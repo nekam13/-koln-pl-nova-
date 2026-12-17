@@ -248,7 +248,7 @@ private fun WelcomeStep(ui: UiState, viewModel: MainViewModel) {
             Spacer(Modifier.height(16.dp))
             Text("Vítej ve Školníčku", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Rozvrh, suplování, písemky, známky i domácí úkoly na jednom místě. Všechno funguje offline a data zůstávají v tvém zařízení.",
+                "Rozvrh, suplování, písemky, známky, domácí úkoly i docházka na jednom místě. Všechno funguje offline a data zůstávají v tvém zařízení.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),

@@ -4,8 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.skolnicek.app.MainActivity
 import org.junit.Rule
@@ -60,9 +64,13 @@ class ScreenshotTest {
         waitForText("Čeká tě")
         capture("02-pisemky")
 
-        compose.onNodeWithText("Známky").performClick()
-        waitForText("Celkový průměr")
-        capture("03-znamky")
+        compose.onNodeWithText("Předměty").performClick()
+        waitForText("Celkový vážený průměr")
+        capture("03-predmety")
+        compose.onNodeWithTag("subjects-list").performScrollToNode(hasText("Matematika"))
+        compose.onAllNodesWithText("Matematika").onFirst().performClick()
+        waitForText("Předvídač známek")
+        capture("06-predmet")
 
         compose.onNodeWithText("Nastavení").performClick()
         waitForText("Synchronizace zařízení")

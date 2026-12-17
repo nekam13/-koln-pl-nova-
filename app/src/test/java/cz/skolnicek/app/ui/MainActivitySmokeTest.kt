@@ -56,7 +56,7 @@ class MainActivitySmokeTest {
         waitForText("Tvůj rozvrh")
         compose.onAllNodesWithText("Rozvrh")[0].assertIsDisplayed()
         compose.onNodeWithText("Písemky").assertIsDisplayed()
-        compose.onNodeWithText("Známky").assertIsDisplayed()
+        compose.onNodeWithText("Předměty").assertIsDisplayed()
         compose.onNodeWithText("Nastavení").assertIsDisplayed()
         compose.onNodeWithText("Dnes").assertIsDisplayed()
     }
@@ -64,9 +64,9 @@ class MainActivitySmokeTest {
     @Test
     fun navigatingBetweenScreensWorks() {
         waitForText("Tvůj rozvrh")
-        compose.onNodeWithText("Známky").performClick()
-        waitForText("Celkový průměr")
-        compose.onNodeWithTag("grades-list").performScrollToNode(hasText("Matematika"))
+        compose.onNodeWithText("Předměty").performClick()
+        waitForText("Celkový vážený průměr")
+        compose.onNodeWithTag("subjects-list").performScrollToNode(hasText("Matematika"))
         compose.onNodeWithText("Matematika").assertExists()
 
         compose.onNodeWithText("Písemky").performClick()

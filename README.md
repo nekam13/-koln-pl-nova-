@@ -1,6 +1,6 @@
 # Školníček
 
-Nativní česká aplikace pro Android pro rozvrh, suplování, známky a písemky. Postavená na Kotlinu, Jetpack Compose a Material Design 3 Expressive. Funguje offline, data drží v místní Room databázi a umí se synchronizovat přes JSON soubor ve složce SyncUp (Syncthing).
+Nativní česká aplikace pro Android pro rozvrh, suplování, známky, písemky, domácí úkoly a docházku. Postavená na Kotlinu, Jetpack Compose a Material Design 3 Expressive. Funguje offline, data drží v místní Room databázi a umí se synchronizovat přes JSON soubor ve složce SyncUp (Syncthing).
 
 Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční implementace a zdroj formátu dat.
 
@@ -33,6 +33,14 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Váha `1` až `10` a automatický vážený průměr pro každý předmět i celkově.
 - Barva předmětu se deterministicky počítá hashem z celého názvu, takže je vždy stejná a čitelná v light i dark režimu.
 
+### Předměty, trendy a docházka
+- Nová obrazovka **Předměty** s dlaždicemi všech předmětů, průměrem, absencí a počtem známek. Na tabletu se seznam a detail zobrazí vedle sebe.
+- Detail předmětu: známky s poznámkou, výsledné známky z vysvědčení za obě pololetí, přehled absence, teplá mapa posledních 30 dní a předvídač průměru (`What if`).
+- Graf vývoje průměru za posledních 8 týdnů nebo měsíců, volitelně filtrovaný podle předmětu.
+- Docházka se počítá z reálného rozvrhu, takže respektuje volno, suplování, praktika i odpadlé hodiny. Podporuje absenci, pozdní příchod, brzký odchod a plánovanou absenci dopředu.
+- Rychlé označení docházky přímo u hodiny v rozvrhu. Plánovaná absence se zapíše do budoucích hodin a po daném dni se započítá do přehledu.
+- Nastavitelný práh absence v procentech a rozsah výpočtu (aktuální pololetí nebo celý školní rok).
+
 ### Písemky a domácí úkoly
 - Písemka i domácí úkol se vážou k předmětu a datu. Automaticky se přichytí k hodině daného předmětu v daný den.
 - Když má předmět ten den více hodin, lze vybrat konkrétní hodinu. U dvojhodinovky se použije celé časové rozpětí.
@@ -56,10 +64,11 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 ### Vzhled a data
 - Úvodní průvodce nastavením: vzhled, oprávnění k upozorněním, volba vzorových dat nebo čistého startu, školní rok a zvonění. Průvodce lze kdykoli spustit znovu v Nastavení.
 - Material 3 Expressive s oficiálními komponentami, expresivním pohybem, expresivními tvary (`MaterialShapes`) a tonálními plochami bez zbytečných rámečků.
+- Adaptivní rozvržení: na tabletech a širokých displejích se místo spodní lišty použije `NavigationRail` a obsah se rozdělí do dvou sloupců. Nastavení má omezenou šířku pro čitelnost.
 - Dynamické barvy Material You na Androidu 12+ jsou výchozí a skutečně se načítají z tapety. Na starších verzích se použije modrozelená Material 3 paleta; vlastní akcent lze zvolit po vypnutí dynamických barev.
 - Volba režimu motivu (Systém / Světlý / Tmavý) a akcentové barvy.
 - Žádné emoji v UI, pouze ikony `androidx.compose.material.icons`.
-- Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data (předměty, hodiny, známky, písemky, domácí úkoly, prázdniny i ukázkové suplování) a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
+- Tlačítko **Smazat vzor** s potvrzovacím dialogem odstraní ukázková data (předměty, hodiny, známky, písemky, domácí úkoly, docházku, výsledné známky, prázdniny i ukázkové suplování) a nechá čistý prostor pro vlastní rozvrh. Uživatelská data zůstanou.
 - Tlačítko **Smazat vše** provede úplný reset.
 - **Pololetí:** přepínání 1. a 2. pololetí s nastavitelným datem přelomu. Známky a písemky aktuálního pololetí se archivují, nové pololetí začíná s čistým průměrem. Rozvrh, suplování, prázdniny a zvonění zůstávají.
 - **Nový školní rok:** archivuje staré známky a písemky a umožní přenést předměty, zvonění i výchozí rozvrh, nebo začít čistě.
@@ -72,13 +81,13 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 | --- | --- |
 | ![Rozvrh](assets/screenshots/01-rozvrh.png) | ![Písemky](assets/screenshots/02-pisemky.png) |
 
-| Známky | Nastavení |
+| Předměty | Nastavení |
 | --- | --- |
-| ![Známky](assets/screenshots/03-znamky.png) | ![Nastavení](assets/screenshots/04-nastaveni.png) |
+| ![Předměty](assets/screenshots/03-predmety.png) | ![Nastavení](assets/screenshots/04-nastaveni.png) |
 
-| Uvítání a průvodce |
-| --- |
-| ![Uvítání](assets/screenshots/05-uvitani.png) |
+| Detail předmětu | Uvítání a průvodce |
+| --- | --- |
+| ![Detail předmětu](assets/screenshots/06-predmet.png) | ![Uvítání](assets/screenshots/05-uvitani.png) |
 
 ## Architektura
 
@@ -96,8 +105,8 @@ app/src/main/java/cz/skolnicek/app/
 │   ├── theme/        # Material 3 téma a dynamické barvy
 │   ├── components/   # karty, kalendář, přetahování, dialogy
 │   ├── dialogs/      # editory hodin, písemek, známek, předmětů, zvonění
-│   ├── screens/      # Rozvrh, Písemky, Známky, Nastavení
-│   ├── AppRoot.kt    # spodní navigace a snackbary
+│   ├── screens/      # Rozvrh, Písemky, Předměty, Detail předmětu, Nastavení
+│   ├── AppRoot.kt    # adaptivní navigace (lišta/rail) a snackbary
 │   └── MainViewModel.kt
 └── util/Czech.kt     # české skloňování a formátování
 ```
@@ -106,7 +115,7 @@ Tok dat: Compose obrazovky → `MainViewModel` → `AppRepository` → Room. Rep
 
 ## Formát dat
 
-JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays`, `grades`, `exams`, `homework` a `settings` (konec školního roku, zvonění, notifikace). Starší zálohy bez `homework` se načtou s prázdným seznamem úkolů. Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy a existenci předmětů.
+JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays`, `grades` (včetně volitelné poznámky), `exams`, `homework`, `attendance`, `reportGrades` a `settings` (konec školního roku, zvonění, notifikace, docházka). Starší zálohy bez novějších polí se načtou s prázdnými seznamy a výchozím nastavením. Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy, existenci předmětů a rozsah prahu absence.
 
 ## Sestavení
 
@@ -129,7 +138,7 @@ Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `k
 
 ## Testy
 
-- 89 JVM a Robolectric testů: výpočty známek, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 101 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny i chování při volnu.
 
 ## Orion Store
@@ -140,7 +149,7 @@ Aplikace je připravená k zařazení do [Orion Store](https://github.com/Rookie
 - [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
 - `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
 
-Release musí mít tag `v1.0.3` a asset `skolnicek-1.0.3.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
+Release musí mít tag `v1.0.4` a asset `skolnicek-1.0.4.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
 
 ## Omezení
 

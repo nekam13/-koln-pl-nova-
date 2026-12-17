@@ -38,10 +38,10 @@ class OrionMetadataTest {
 
     @Test
     fun releaseNotesMatchVersionAndAsset() {
-        val notes = rootFile("RELEASE_NOTES_1.0.3.md").readText()
-        assertTrue(notes.contains("skolnicek-1.0.3.apk"))
+        val notes = rootFile("RELEASE_NOTES_1.0.4.md").readText()
+        assertTrue(notes.contains("skolnicek-1.0.4.apk"))
         assertTrue(notes.contains("cz.skolnicek.app"))
-        assertTrue(notes.contains("v1.0.3"))
+        assertTrue(notes.contains("v1.0.4"))
     }
 
     private fun JsonObject.string(key: String): String = this[key]!!.jsonPrimitive.content

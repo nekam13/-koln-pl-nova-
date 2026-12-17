@@ -58,6 +58,7 @@ import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.SuggestionEngine
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.ui.components.DateField
 import cz.skolnicek.app.ui.components.DragDropState
@@ -65,6 +66,7 @@ import cz.skolnicek.app.ui.components.DragHandle
 import cz.skolnicek.app.ui.components.DragItem
 import cz.skolnicek.app.ui.components.DragKind
 import cz.skolnicek.app.ui.components.DropdownField
+import cz.skolnicek.app.ui.components.SmartSuggestionField
 import cz.skolnicek.app.ui.components.TimeField
 import cz.skolnicek.app.ui.components.dropTarget
 import java.time.LocalDate
@@ -77,6 +79,7 @@ fun LessonEditorSheet(
     date: LocalDate,
     subjects: List<Subject>,
     bells: List<Bell>,
+    state: AppState,
     isNew: Boolean,
     onDismiss: () -> Unit,
     onSave: (LessonChange) -> Unit,
@@ -92,6 +95,8 @@ fun LessonEditorSheet(
     var room by remember { mutableStateOf(lesson?.room.orEmpty()) }
     var note by remember { mutableStateOf(lesson?.note.orEmpty()) }
     var dropped by remember { mutableStateOf(lesson?.dropped ?: false) }
+    val teacherSuggestions = remember(state, subjectId) { SuggestionEngine.teachers(state, subjectId) }
+    val roomSuggestions = remember(state, subjectId) { SuggestionEngine.rooms(state, subjectId) }
     val valid = subjectId.isNotBlank() && start.isNotBlank() && end.isNotBlank() && start < end
 
     ModalBottomSheet(
@@ -170,18 +175,18 @@ fun LessonEditorSheet(
                 TimeField("Konec", end, { end = it }, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                SmartSuggestionField(
+                    label = "Učitel",
                     value = teacher,
-                    onValueChange = { teacher = it.take(80) },
-                    label = { Text("Učitel") },
-                    singleLine = true,
+                    onValueChange = { teacher = it },
+                    suggestions = teacherSuggestions,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                SmartSuggestionField(
+                    label = "Místnost",
                     value = room,
-                    onValueChange = { room = it.take(40) },
-                    label = { Text("Místnost") },
-                    singleLine = true,
+                    onValueChange = { room = it },
+                    suggestions = roomSuggestions,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -481,18 +486,31 @@ fun GradeDialog(
     subjects: List<Subject>,
     onDismiss: () -> Unit,
     onSave: (Grade) -> Unit,
+    grade: Grade? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     var subjectId by remember {
-        mutableStateOf(exam?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty())
+        mutableStateOf(
+            grade?.subjectId ?: exam?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty(),
+        )
     }
-    var value by remember { mutableStateOf("1") }
-    var weight by remember { mutableStateOf(1f) }
-    var star by remember { mutableStateOf(false) }
-    var date by remember { mutableStateOf(exam?.date ?: defaultDate.toString()) }
+    var value by remember { mutableStateOf(grade?.value ?: "1") }
+    var weight by remember { mutableStateOf((grade?.weight ?: 1).toFloat()) }
+    var star by remember { mutableStateOf(grade?.star ?: false) }
+    var date by remember { mutableStateOf(grade?.date ?: exam?.date ?: defaultDate.toString()) }
+    var note by remember { mutableStateOf(grade?.note.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (exam != null) "Výsledek písemky" else "Přidat známku") },
+        title = {
+            Text(
+                when {
+                    exam != null -> "Výsledek písemky"
+                    grade != null -> "Upravit známku"
+                    else -> "Přidat známku"
+                },
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -538,6 +556,14 @@ fun GradeDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(200) },
+                    label = { Text("Poznámka") },
+                    placeholder = { Text("Například ústní zkoušení, projekt…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
@@ -546,18 +572,37 @@ fun GradeDialog(
                 onClick = {
                     onSave(
                         Grade(
-                            id = UUID.randomUUID().toString(),
+                            id = grade?.id ?: UUID.randomUUID().toString(),
                             subjectId = subjectId,
                             value = value,
                             weight = weight.roundToInt(),
                             star = star,
                             date = date,
+                            periodId = grade?.periodId.orEmpty(),
+                            note = note.trim(),
                         ),
                     )
                 },
-            ) { Text(if (exam != null) "Uzavřít písemku" else "Přidat známku") }
+            ) {
+                Text(
+                    when {
+                        exam != null -> "Uzavřít písemku"
+                        grade != null -> "Uložit změny"
+                        else -> "Přidat známku"
+                    },
+                )
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Smazat", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Zrušit") }
+            }
+        },
     )
 }
 
@@ -805,6 +850,7 @@ fun DefaultScheduleDialog(
     subjects: List<Subject>,
     bells: List<Bell>,
     lessons: List<Lesson>,
+    state: AppState,
     onDismiss: () -> Unit,
     onSave: (Int, List<Lesson>) -> Unit,
 ) {
@@ -905,19 +951,25 @@ fun DefaultScheduleDialog(
                                 Modifier.weight(1f),
                             )
                         }
+                        val teacherSuggestions = remember(state, row.subjectId) {
+                            SuggestionEngine.teachers(state, row.subjectId)
+                        }
+                        val roomSuggestions = remember(state, row.subjectId) {
+                            SuggestionEngine.rooms(state, row.subjectId)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            SmartSuggestionField(
+                                label = "Učitel",
                                 value = row.teacher,
-                                onValueChange = { rows[index] = rows[index].copy(teacher = it.take(80)) },
-                                label = { Text("Učitel") },
-                                singleLine = true,
+                                onValueChange = { rows[index] = rows[index].copy(teacher = it) },
+                                suggestions = teacherSuggestions,
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            SmartSuggestionField(
+                                label = "Místnost",
                                 value = row.room,
-                                onValueChange = { rows[index] = rows[index].copy(room = it.take(40)) },
-                                label = { Text("Místnost") },
-                                singleLine = true,
+                                onValueChange = { rows[index] = rows[index].copy(room = it) },
+                                suggestions = roomSuggestions,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -980,3 +1032,51 @@ private fun bellFor(bells: List<Bell>, slot: Int): Bell? = bells.firstOrNull { i
 
 private fun slotLabel(slot: Int): String =
     if (slot == 0) "H0 (nultá hodina)" else "H$slot"
+
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun WhatIfDialog(
+    subjectName: String,
+    onDismiss: () -> Unit,
+    onAdd: (cz.skolnicek.app.data.model.SimulatedGrade) -> Unit,
+) {
+    var value by remember { mutableStateOf("1") }
+    var weight by remember { mutableStateOf(1f) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Zkušební známka") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "$subjectName · simulace se neuloží do skutečného průměru.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("Známka", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Grades.values.forEach { option ->
+                        FilterChip(
+                            selected = value == option,
+                            onClick = { value = option },
+                            label = { Text(option) },
+                        )
+                    }
+                }
+                Text("Váha ${weight.roundToInt()} (1–10)", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = weight,
+                    onValueChange = { weight = it },
+                    valueRange = 1f..10f,
+                    steps = 8,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(cz.skolnicek.app.data.model.SimulatedGrade(value, weight.roundToInt())) }) {
+                Text("Přidat do simulace")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zrušit") } },
+    )
+}

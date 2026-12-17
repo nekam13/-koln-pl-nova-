@@ -5,10 +5,15 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.skolnicek.app.data.db.AppDatabase
 import cz.skolnicek.app.data.model.AppSettings
+import cz.skolnicek.app.data.model.AttendanceRecord
+import cz.skolnicek.app.data.model.AttendanceScope
+import cz.skolnicek.app.data.model.AttendanceSettings
+import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Grade
 import cz.skolnicek.app.data.model.Homework
+import cz.skolnicek.app.data.model.ReportGrade
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.ScheduleEngine
@@ -89,6 +94,8 @@ class AppRepositoryTest {
         assertTrue(state.exams.isEmpty())
         assertTrue(state.homework.isEmpty())
         assertTrue(state.exceptions.isEmpty())
+        assertTrue(state.attendance.isEmpty())
+        assertTrue(state.reportGrades.isEmpty())
         assertEquals(10, state.settings.bells.size)
     }
 
@@ -235,6 +242,45 @@ class AppRepositoryTest {
     }
 
     @Test
+    fun `attendance settings and records persist across repository instances`() = runBlocking {
+        repository.load()
+        repository.saveAttendanceSettings(
+            AttendanceSettings(enabled = true, scope = AttendanceScope.SCHOOL_YEAR, thresholdPercent = 15),
+        )
+        val record = AttendanceRecord(
+            id = "att-1",
+            date = "2026-03-02",
+            subjectId = "mat",
+            slot = 1,
+            status = AttendanceStatus.LATE,
+            note = "Autobus",
+            schoolYear = repository.state.value.settings.schoolYear,
+        )
+        repository.saveAttendance(record)
+
+        val second = AppRepository(db)
+        second.load()
+        assertEquals(true, second.state.value.settings.attendance.enabled)
+        assertEquals(AttendanceScope.SCHOOL_YEAR, second.state.value.settings.attendance.scope)
+        assertEquals(15, second.state.value.settings.attendance.thresholdPercent)
+        assertEquals("Autobus", second.state.value.attendance.first { it.id == "att-1" }.note)
+    }
+
+    @Test
+    fun `report grades persist and are scoped to the school year`() = runBlocking {
+        repository.load()
+        val year = repository.state.value.settings.schoolYear
+        repository.saveReportGrade(ReportGrade("report-1", "mat", 2, "1", "Vysvědčení", year))
+
+        val second = AppRepository(db)
+        second.load()
+        val stored = second.state.value.reportGrades.first { it.id == "report-1" }
+        assertEquals("1", stored.value)
+        assertEquals(2, stored.semester)
+        assertTrue(second.state.value.currentReportGrades.any { it.id == "report-1" })
+    }
+
+    @Test
     fun `switching semester archives grades and keeps the schedule`() = runBlocking {
         repository.load()
         val before = repository.state.value
@@ -327,8 +373,14 @@ class AppRepositoryTest {
     fun `saved grade gets the current period`() = runBlocking {
         repository.load()
         val period = repository.state.value.periodId
-        repository.saveGrade(Grade("new-grade", "mat", "1", 2, false, "2026-03-02"))
+        repository.saveGrade(Grade("new-grade", "mat", "1", 2, false, "2026-03-02", note = "Ústní zkoušení"))
         assertEquals(period, repository.state.value.grades.first { it.id == "new-grade" }.periodId)
+        val second = AppRepository(db)
+        second.load()
+        assertEquals(
+            "Ústní zkoušení",
+            second.state.value.grades.first { it.id == "new-grade" }.note,
+        )
     }
 
     @Test

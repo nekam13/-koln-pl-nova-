@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.School
@@ -33,7 +35,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -51,19 +57,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import cz.skolnicek.app.data.sync.SyncState
 import cz.skolnicek.app.ui.screens.ExamsScreen
-import cz.skolnicek.app.ui.screens.GradesScreen
+import cz.skolnicek.app.ui.components.expressiveShape
 import cz.skolnicek.app.ui.screens.OnboardingScreen
 import cz.skolnicek.app.ui.screens.ScheduleScreen
-import cz.skolnicek.app.ui.components.expressiveShape
 import cz.skolnicek.app.ui.screens.SettingsScreen
+import cz.skolnicek.app.ui.screens.SubjectsScreen
 
 enum class Screen(val label: String, val icon: ImageVector) {
     SCHEDULE("Rozvrh", Icons.Rounded.CalendarMonth),
     EXAMS("Písemky", Icons.Rounded.EditNote),
-    GRADES("Známky", Icons.Rounded.School),
+    SUBJECTS("Předměty", Icons.AutoMirrored.Rounded.MenuBook),
     SETTINGS("Nastavení", Icons.Rounded.Settings),
 }
 
@@ -77,9 +85,22 @@ fun AppRoot(viewModel: MainViewModel) {
     var screenName by rememberSaveable { mutableStateOf(Screen.SCHEDULE.name) }
     val screen = Screen.entries.firstOrNull { it.name == screenName } ?: Screen.SCHEDULE
     val snackbar = remember { SnackbarHostState() }
+    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbar.showSnackbar(message) }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.undoEvents.collect { event ->
+            val result = snackbar.showSnackbar(
+                message = event.message,
+                actionLabel = event.actionLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) event.onUndo()
+        }
     }
     BackHandler(enabled = screen != Screen.SCHEDULE) {
         screenName = Screen.SCHEDULE.name
@@ -134,34 +155,51 @@ fun AppRoot(viewModel: MainViewModel) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                Screen.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = screen == item,
-                        onClick = { screenName = item.name },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
-                    )
+            if (!wide) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    Screen.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = screen == item,
+                            onClick = { screenName = item.name },
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) },
+                        )
+                    }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        AnimatedContent(
-            targetState = screen,
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            transitionSpec = {
-                (fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(220), initialScale = 0.985f))
-                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.99f))
-                    .using(SizeTransform(clip = false))
-            },
-            label = "screen-transition",
-        ) { target ->
-            when (target) {
-                Screen.SCHEDULE -> ScheduleScreen(ui, viewModel)
-                Screen.EXAMS -> ExamsScreen(ui, viewModel)
-                Screen.GRADES -> GradesScreen(ui, viewModel)
-                Screen.SETTINGS -> SettingsScreen(ui, viewModel)
+        Row(Modifier.padding(padding).fillMaxSize()) {
+            if (wide) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    Spacer(Modifier.height(8.dp))
+                    Screen.entries.forEach { item ->
+                        NavigationRailItem(
+                            selected = screen == item,
+                            onClick = { screenName = item.name },
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) },
+                        )
+                    }
+                }
+            }
+            AnimatedContent(
+                targetState = screen,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                transitionSpec = {
+                    (fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(220), initialScale = 0.985f))
+                        .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.99f))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "screen-transition",
+            ) { target ->
+                when (target) {
+                    Screen.SCHEDULE -> ScheduleScreen(ui, viewModel, wide)
+                    Screen.EXAMS -> ExamsScreen(ui, viewModel)
+                    Screen.SUBJECTS -> SubjectsScreen(ui, viewModel, wide)
+                    Screen.SETTINGS -> SettingsScreen(ui, viewModel)
+                }
             }
         }
     }

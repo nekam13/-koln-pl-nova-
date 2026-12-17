@@ -115,7 +115,7 @@ class ReminderWorker(
             val start = ScheduleEngine.dateTime(today, lesson.start) ?: return@forEach
             val minutes = Duration.between(now, start).toMinutes()
             if (minutes !in 0..lead) return@forEach
-            val key = "lesson-$today-${lesson.sourceId}"
+            val key = "lesson-$today-${lesson.id}"
             if (!prefs.claimNotificationKey(key)) return@forEach
             val message = NotificationText.lesson(state, today, lesson)
             Notifications.post(

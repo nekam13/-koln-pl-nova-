@@ -238,7 +238,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     if (examOpen) {
         val deleteAction = examBeingEdited?.let { exam ->
             {
-                viewModel.deleteExam(exam.id)
+                deleteTarget = exam
                 examOpen = false
             }
         }
@@ -284,7 +284,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
             },
             onDelete = homeworkBeingEdited?.let { item ->
                 {
-                    viewModel.deleteHomework(item.id)
+                    homeworkDeleteTarget = item
                     homeworkOpen = false
                 }
             },

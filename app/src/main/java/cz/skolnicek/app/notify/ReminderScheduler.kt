@@ -109,10 +109,10 @@ object ReminderScheduler {
                 val message = NotificationText.lesson(state, date, lesson)
                 triggers += Trigger(
                     at = at,
-                    key = "lesson-$date-${lesson.sourceId}",
+                    key = "lesson-$date-${lesson.id}",
                     type = ReminderWorker.TYPE_LESSON,
                     date = date.toString(),
-                    lessonKey = lesson.sourceId,
+                    lessonKey = lesson.id,
                     examId = null,
                     title = message.title,
                     body = message.body,
@@ -139,8 +139,8 @@ object ReminderScheduler {
                 )
             }
 
-            val monday = examDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val weekend = monday.minusDays(2).atTime(10, 0)
+            val daysSinceSaturday = (examDate.dayOfWeek.value % 7 + 1).toLong()
+            val weekend = examDate.minusDays(daysSinceSaturday).atTime(10, 0)
             if (weekend.isAfter(now) && weekend.isBefore(now.plusDays(15))) {
                 val message = NotificationText.examWeekend(state, exam)
                 triggers += Trigger(

@@ -139,15 +139,6 @@ fun ExamCard(
                         Icon(Icons.Rounded.Edit, contentDescription = "Upravit písemku")
                     }
                 }
-                if (onDelete != null) {
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = "Smazat písemku",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
                 if (dragState != null) {
                     DragHandle(
                         state = dragState,

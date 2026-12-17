@@ -87,10 +87,43 @@ object DemoData {
                 semester = SchoolPeriods.semesterFor(schoolYearEnd(today), today),
                 bells = defaultBells(),
                 notifications = NotificationSettings(),
+                attendance = AttendanceSettings(
+                    enabled = true,
+                    scope = AttendanceScope.SCHOOL_YEAR,
+                    thresholdPercent = 20,
+                ),
             ),
             today,
         )
         val periodId = SchoolPeriods.periodId(settings)
+
+        val attendance = buildList {
+            var back = 1
+            while (back <= 8 && size < 5) {
+                val day = today.minusDays(back.toLong())
+                val lessons = ScheduleEngine.lessonsForDate(
+                    AppState(subjects = subjects, schedule = schedule, settings = settings),
+                    day,
+                ).filter { !it.dropped }
+                lessons.take(2).forEachIndexed { index, lesson ->
+                    if (size < 5) {
+                        add(
+                            AttendanceRecord(
+                                id = UUID.randomUUID().toString(),
+                                date = day.toString(),
+                                subjectId = lesson.subjectId,
+                                lessonId = lesson.sourceId,
+                                slot = lesson.slot,
+                                status = if (index == 0) AttendanceStatus.ABSENT else AttendanceStatus.LATE,
+                                note = if (index == 0) "Nemoc" else "Autobus",
+                                schoolYear = settings.schoolYear,
+                            ),
+                        )
+                    }
+                }
+                back++
+            }
+        }
 
         val exceptions = if (exceptionLesson != null) {
             listOf(
@@ -115,7 +148,7 @@ object DemoData {
             schedule = schedule,
             exceptions = exceptions,
             grades = listOf(
-                Grade(UUID.randomUUID().toString(), "mat", "2", 3, false, today.toString(), periodId),
+                Grade(UUID.randomUUID().toString(), "mat", "2", 3, false, today.toString(), periodId, note = "Ústní zkoušení"),
                 Grade(UUID.randomUUID().toString(), "mat", "1-", 2, true, today.toString(), periodId),
                 Grade(UUID.randomUUID().toString(), "ces", "2-", 2, false, today.toString(), periodId),
                 Grade(UUID.randomUUID().toString(), "ang", "1", 1, false, today.toString(), periodId),
@@ -141,6 +174,11 @@ object DemoData {
                     lessonId = subjectLesson?.id,
                     periodId = periodId,
                 ),
+            ),
+            attendance = attendance,
+            reportGrades = listOf(
+                ReportGrade(UUID.randomUUID().toString(), "mat", 1, "1", "Vysvědčení", settings.schoolYear),
+                ReportGrade(UUID.randomUUID().toString(), "ces", 1, "2", "Vysvědčení", settings.schoolYear),
             ),
             settings = settings,
         )

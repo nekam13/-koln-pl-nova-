@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.documentfile.provider.DocumentFile
 import cz.skolnicek.app.SkolnicekApp
 import cz.skolnicek.app.data.model.AppState
+import cz.skolnicek.app.data.model.AttendanceRecord
+import cz.skolnicek.app.data.model.AttendanceScope
+import cz.skolnicek.app.data.model.AttendanceSettings
+import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.BackupCodec
 import cz.skolnicek.app.data.model.BackupValidation
 import cz.skolnicek.app.data.model.Exam
@@ -16,6 +20,8 @@ import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
+import cz.skolnicek.app.data.model.ReportGrade
+import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
@@ -45,6 +51,12 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.random.Random
 
+data class UndoEvent(
+    val message: String,
+    val actionLabel: String = "Zpět",
+    val onUndo: suspend () -> Unit,
+)
+
 data class UiState(
     val state: AppState = AppState(),
     val demoPresent: Boolean = false,
@@ -68,8 +80,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _weekStart = MutableStateFlow(ScheduleEngine.weekStart(LocalDate.now()))
     private val _showHolidaySchedule = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _undoEvents = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 8)
 
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val undoEvents: SharedFlow<UndoEvent> = _undoEvents.asSharedFlow()
 
     var requestNotificationPermission: (() -> Unit)? = null
 
@@ -137,8 +151,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteExam(examId: String) = action {
+        val exam = repository.state.value.exams.firstOrNull { it.id == examId }
         repository.deleteExam(examId)
-        "Písemka smazána."
+        if (exam != null) {
+            _undoEvents.emit(UndoEvent("Písemka smazána.") { repository.saveExam(exam) })
+            null
+        } else {
+            "Písemka smazána."
+        }
     }
 
     fun finishExam(exam: Exam, grade: Grade) = action {
@@ -159,8 +179,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteHomework(homeworkId: String) = action {
+        val homework = repository.state.value.homework.firstOrNull { it.id == homeworkId }
         repository.deleteHomework(homeworkId)
-        "Domácí úkol smazán."
+        if (homework != null) {
+            _undoEvents.emit(UndoEvent("Domácí úkol smazán.") { repository.saveHomework(homework) })
+            null
+        } else {
+            "Domácí úkol smazán."
+        }
     }
 
     // ------------------------------------------------------------------ známky a předměty
@@ -171,8 +197,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteGrade(gradeId: String) = action {
+        val grade = repository.state.value.grades.firstOrNull { it.id == gradeId }
         repository.deleteGrade(gradeId)
-        "Známka smazána."
+        if (grade != null) {
+            _undoEvents.emit(UndoEvent("Známka smazána.") { repository.saveGrade(grade) })
+            null
+        } else {
+            "Známka smazána."
+        }
     }
 
     fun saveSubject(subject: Subject) = action {
@@ -184,6 +216,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSubject(subject: Subject) = action {
         repository.deleteSubject(subject.id)
         "Předmět a jeho data byla smazána."
+    }
+
+    // ------------------------------------------------------------------ absence a vysvědčení
+
+    fun saveAttendanceSettings(enabled: Boolean, scope: AttendanceScope, threshold: Int) = action {
+        repository.saveAttendanceSettings(
+            AttendanceSettings(
+                enabled = enabled,
+                scope = scope,
+                thresholdPercent = threshold.coerceIn(0, 100),
+            ),
+        )
+        if (enabled) "Sledování absence je zapnuté." else "Sledování absence je vypnuté."
+    }
+
+    fun saveAttendance(record: AttendanceRecord) = action {
+        repository.saveAttendance(record)
+        "Docházka uložena."
+    }
+
+    fun setLessonAttendance(date: LocalDate, lesson: ResolvedLesson, status: AttendanceStatus?) = action {
+        repository.setLessonAttendance(date, lesson, status)
+        if (status == null) "Záznam absence odstraněn." else "Docházka uložena."
+    }
+
+    fun planAttendance(
+        from: LocalDate,
+        to: LocalDate,
+        subjectId: String?,
+        slot: Int?,
+        note: String,
+    ) = action {
+        repository.planAttendance(from, to, subjectId, slot, note)
+        "Plánovaná absence byla zapsána do rozvrhu."
+    }
+
+    fun deleteAttendance(record: AttendanceRecord) = action {
+        repository.deleteAttendance(record.id)
+        _undoEvents.emit(UndoEvent("Záznam absence smazán.") { repository.saveAttendance(record) })
+        null
+    }
+
+    fun saveReportGrade(report: ReportGrade) = action {
+        repository.saveReportGrade(report)
+        "Výsledná známka z vysvědčení uložena."
+    }
+
+    fun deleteReportGrade(id: String) = action {
+        repository.deleteReportGrade(id)
+        "Výsledná známka odstraněna."
     }
 
     // ------------------------------------------------------------------ rozvrh

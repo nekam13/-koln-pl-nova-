@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.AppState
+import cz.skolnicek.app.data.model.AttendanceEngine
+import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.ResolvedLesson
@@ -52,6 +55,7 @@ import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.ScheduleGreeting
 import cz.skolnicek.app.ui.UiState
+import cz.skolnicek.app.ui.components.AttendanceQuickRow
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DragContainer
@@ -74,7 +78,7 @@ import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
 
 @Composable
-fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
+fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false) {
     val state = ui.state
     val date = ui.selectedDate
     val hasSubjects = state.subjects.isNotEmpty()
@@ -124,6 +128,64 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
         }
     }
 
+    val renderDay: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = date,
+            transitionSpec = {
+                val forward = targetState.isAfter(initialState)
+                (
+                    slideInHorizontally(tween(260)) { if (forward) it / 3 else -it / 3 } +
+                        fadeIn(tween(220))
+                    ).togetherWith(
+                    slideOutHorizontally(tween(220)) { if (forward) -it / 3 else it / 3 } +
+                        fadeOut(tween(160)),
+                ).using(SizeTransform(clip = false))
+            },
+            label = "schedule-day-transition",
+        ) { dayDate ->
+            DayContent(
+                state = state,
+                date = dayDate,
+                showingNormal = ui.showHolidaySchedule,
+                hasSubjects = hasSubjects,
+                dragState = dragState,
+                attendanceEnabled = state.settings.attendance.enabled,
+                onAttendance = { lesson, status -> viewModel.setLessonAttendance(dayDate, lesson, status) },
+                onOpenLesson = {
+                    editorLesson = it
+                    editorNew = false
+                    editorOpen = true
+                },
+                onOpenExam = {
+                    examBeingEdited = it
+                    examOpen = true
+                },
+                onGradeExam = {
+                    gradeExam = it
+                    gradeOpen = true
+                },
+                onDeleteExam = { examToDelete = it },
+                onAddLesson = {
+                    editorLesson = null
+                    editorNew = true
+                    editorOpen = true
+                },
+                onAddSubject = { subjectOpen = true },
+                onShowNormal = viewModel::showNormalSchedule,
+                onAddHomework = {
+                    homeworkBeingEdited = null
+                    homeworkOpen = true
+                },
+                onEditHomework = {
+                    homeworkBeingEdited = it
+                    homeworkOpen = true
+                },
+                onToggleHomework = { viewModel.toggleHomework(it.id) },
+                onDeleteHomework = { homeworkToDelete = it },
+            )
+        }
+    }
+
     Scaffold(
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -144,118 +206,80 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { inner ->
         DragContainer(dragState, Modifier.fillMaxSize().padding(inner)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    PageHeader(
-                        title = "Tvůj rozvrh",
-                        eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
-                        subtitle = ScheduleGreeting.message(state, date),
-                    )
-                }
-                item {
-                    CalendarStrip(
-                        weekStart = ui.weekStart,
-                        selectedDate = date,
-                        dragState = dragState,
-                        onSelectDate = viewModel::selectDate,
-                        onPreviousWeek = viewModel::previousWeek,
-                        onNextWeek = viewModel::nextWeek,
-                        onToday = viewModel::today,
-                    )
-                }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(0.42f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        StatTile(
-                            value = lessonsToday.toString(),
-                            label = "hodin",
-                            icon = Icons.Rounded.Schedule,
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer,
-                            seed = 11,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatTile(
-                            value = examsToday.toString(),
-                            label = "písemek",
-                            icon = Icons.Rounded.EditNote,
-                            container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer,
-                            seed = 27,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatTile(
-                            value = openHomeworkCount.toString(),
-                            label = "úkolů",
-                            icon = Icons.AutoMirrored.Rounded.Assignment,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                            seed = 43,
-                            modifier = Modifier.weight(1f),
-                        )
+                        item {
+                            PageHeader(
+                                title = "Tvůj rozvrh",
+                                eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
+                                subtitle = ScheduleGreeting.message(state, date),
+                            )
+                        }
+                        item {
+                            CalendarStrip(
+                                weekStart = ui.weekStart,
+                                selectedDate = date,
+                                dragState = dragState,
+                                onSelectDate = viewModel::selectDate,
+                                onPreviousWeek = viewModel::previousWeek,
+                                onNextWeek = viewModel::nextWeek,
+                                onToday = viewModel::today,
+                            )
+                        }
+                        item {
+                            ScheduleStats(
+                                lessons = lessonsToday,
+                                exams = examsToday,
+                                homework = openHomeworkCount,
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(0.58f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item { renderDay() }
                     }
                 }
-                item {
-                    AnimatedContent(
-                        targetState = date,
-                        transitionSpec = {
-                            val forward = targetState.isAfter(initialState)
-                            (
-                                slideInHorizontally(tween(260)) { if (forward) it / 3 else -it / 3 } +
-                                    fadeIn(tween(220))
-                                ).togetherWith(
-                                slideOutHorizontally(tween(220)) { if (forward) -it / 3 else it / 3 } +
-                                    fadeOut(tween(160)),
-                            ).using(SizeTransform(clip = false))
-                        },
-                        label = "schedule-day-transition",
-                    ) { dayDate ->
-                        DayContent(
-                            state = state,
-                            date = dayDate,
-                            showingNormal = ui.showHolidaySchedule,
-                            hasSubjects = hasSubjects,
-                            dragState = dragState,
-                            onOpenLesson = {
-                                editorLesson = it
-                                editorNew = false
-                                editorOpen = true
-                            },
-                            onOpenExam = {
-                                examBeingEdited = it
-                                examOpen = true
-                            },
-                            onGradeExam = {
-                                gradeExam = it
-                                gradeOpen = true
-                            },
-                            onDeleteExam = { examToDelete = it },
-                            onAddLesson = {
-                                editorLesson = null
-                                editorNew = true
-                                editorOpen = true
-                            },
-                            onAddSubject = { subjectOpen = true },
-                            onShowNormal = viewModel::showNormalSchedule,
-                            onAddHomework = {
-                                homeworkBeingEdited = null
-                                homeworkOpen = true
-                            },
-                            onEditHomework = {
-                                homeworkBeingEdited = it
-                                homeworkOpen = true
-                            },
-                            onToggleHomework = { viewModel.toggleHomework(it.id) },
-                            onDeleteHomework = { homeworkToDelete = it },
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item {
+                        PageHeader(
+                            title = "Tvůj rozvrh",
+                            eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
+                            subtitle = ScheduleGreeting.message(state, date),
                         )
                     }
+                    item {
+                        CalendarStrip(
+                            weekStart = ui.weekStart,
+                            selectedDate = date,
+                            dragState = dragState,
+                            onSelectDate = viewModel::selectDate,
+                            onPreviousWeek = viewModel::previousWeek,
+                            onNextWeek = viewModel::nextWeek,
+                            onToday = viewModel::today,
+                        )
+                    }
+                    item {
+                        ScheduleStats(
+                            lessons = lessonsToday,
+                            exams = examsToday,
+                            homework = openHomeworkCount,
+                        )
+                    }
+                    item { renderDay() }
                 }
             }
         }
@@ -267,6 +291,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
             date = date,
             subjects = state.subjects,
             bells = state.settings.bells,
+            state = state,
             isNew = editorNew,
             onDismiss = { editorOpen = false },
             onSave = { change ->
@@ -287,7 +312,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
     if (examOpen) {
         val deleteAction = examBeingEdited?.let { exam ->
             {
-                viewModel.deleteExam(exam.id)
+                examToDelete = exam
                 examOpen = false
             }
         }
@@ -332,7 +357,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
             },
             onDelete = homeworkBeingEdited?.let { item ->
                 {
-                    viewModel.deleteHomework(item.id)
+                    homeworkToDelete = item
                     homeworkOpen = false
                 }
             },
@@ -381,12 +406,47 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel) {
 }
 
 @Composable
+private fun ScheduleStats(lessons: Int, exams: Int, homework: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile(
+            value = lessons.toString(),
+            label = "hodin",
+            icon = Icons.Rounded.Schedule,
+            container = MaterialTheme.colorScheme.primaryContainer,
+            content = MaterialTheme.colorScheme.onPrimaryContainer,
+            seed = 11,
+        )
+        StatTile(
+            value = exams.toString(),
+            label = "písemek",
+            icon = Icons.Rounded.EditNote,
+            container = MaterialTheme.colorScheme.tertiaryContainer,
+            content = MaterialTheme.colorScheme.onTertiaryContainer,
+            seed = 27,
+        )
+        StatTile(
+            value = homework.toString(),
+            label = "úkolů",
+            icon = Icons.AutoMirrored.Rounded.Assignment,
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            seed = 43,
+        )
+    }
+}
+
+@Composable
 private fun DayContent(
     state: AppState,
     date: LocalDate,
     showingNormal: Boolean,
     hasSubjects: Boolean,
     dragState: DragDropState,
+    attendanceEnabled: Boolean,
+    onAttendance: (ResolvedLesson, AttendanceStatus?) -> Unit,
     onOpenLesson: (ResolvedLesson) -> Unit,
     onOpenExam: (Exam) -> Unit,
     onGradeExam: (Exam) -> Unit,
@@ -437,7 +497,7 @@ private fun DayContent(
                         else -> "Víkendový klid"
                     },
                     text = when {
-                        !hasSubjects -> "Předměty najdeš i v záložce Známky. Pak můžeš sestavit rozvrh."
+                        !hasSubjects -> "Předměty najdeš i v záložce Předměty. Pak můžeš sestavit rozvrh."
                         schoolDay -> "Přidej si mimořádnou hodinu, nebo uprav svůj výchozí rozvrh v nastavení."
                         else -> "Na víkend nemáš naplánované vyučování."
                     },
@@ -476,6 +536,12 @@ private fun DayContent(
                     homework = groupHomework,
                     onClick = { onOpenLesson(group.lesson) },
                 )
+                if (attendanceEnabled && !group.lesson.dropped) {
+                    AttendanceQuickRow(
+                        record = AttendanceEngine.recordFor(state.currentAttendance, date, group.lesson),
+                        onSelect = { onAttendance(group.lesson, it) },
+                    )
+                }
             }
         }
         if (normal) {

@@ -63,6 +63,7 @@ data class Grade(
     val star: Boolean = false,
     val date: String = "",
     val periodId: String = "",
+    val note: String = "",
 )
 
 @Serializable
@@ -90,6 +91,49 @@ data class Homework(
 )
 
 @Serializable
+enum class AttendanceStatus(val label: String) {
+    ABSENT("Absence"),
+    LATE("Pozdní příchod"),
+    EARLY("Brzký odchod"),
+}
+
+@Serializable
+data class AttendanceRecord(
+    val id: String,
+    val date: String,
+    val subjectId: String,
+    val lessonId: String? = null,
+    val slot: Int? = null,
+    val status: AttendanceStatus = AttendanceStatus.ABSENT,
+    val planned: Boolean = false,
+    val note: String = "",
+    val schoolYear: String = "",
+)
+
+@Serializable
+data class ReportGrade(
+    val id: String,
+    val subjectId: String,
+    val semester: Int,
+    val value: String,
+    val note: String = "",
+    val schoolYear: String = "",
+)
+
+@Serializable
+enum class AttendanceScope(val label: String) {
+    SEMESTER("Aktuální pololetí"),
+    SCHOOL_YEAR("Celý školní rok"),
+}
+
+@Serializable
+data class AttendanceSettings(
+    val enabled: Boolean = false,
+    val scope: AttendanceScope = AttendanceScope.SEMESTER,
+    val thresholdPercent: Int = 25,
+)
+
+@Serializable
 data class Bell(
     val slot: Int,
     val start: String,
@@ -111,6 +155,7 @@ data class AppSettings(
     val semesterBreak: String = "",
     val bells: List<Bell> = emptyList(),
     val notifications: NotificationSettings = NotificationSettings(),
+    val attendance: AttendanceSettings = AttendanceSettings(),
 )
 
 @Serializable
@@ -123,13 +168,16 @@ data class AppState(
     val grades: List<Grade> = emptyList(),
     val exams: List<Exam> = emptyList(),
     val homework: List<Homework> = emptyList(),
+    val attendance: List<AttendanceRecord> = emptyList(),
+    val reportGrades: List<ReportGrade> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val updatedAt: String? = null,
     val revision: Long = 0L,
 ) {
     val isEmpty: Boolean
         get() = subjects.isEmpty() && schedule.isEmpty() && grades.isEmpty() &&
-            exams.isEmpty() && homework.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
+            exams.isEmpty() && homework.isEmpty() && attendance.isEmpty() &&
+            reportGrades.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
 
     /** Identifikátor aktuálního pololetí, např. `2025/2026-1`. */
     val periodId: String
@@ -147,6 +195,14 @@ data class AppState(
     val currentHomework: List<Homework>
         get() = homework.filter { it.periodId.isBlank() || it.periodId == periodId }
 
+    /** Absence aktuálního školního roku. */
+    val currentAttendance: List<AttendanceRecord>
+        get() = attendance.filter { it.schoolYear.isBlank() || it.schoolYear == settings.schoolYear }
+
+    /** Výsledné známky z vysvědčení aktuálního školního roku. */
+    val currentReportGrades: List<ReportGrade>
+        get() = reportGrades.filter { it.schoolYear.isBlank() || it.schoolYear == settings.schoolYear }
+
     /**
      * Doplnění chybějících údajů o školním roce a přiřazení starých záznamů
      * (bez `periodId`) aktuálnímu pololetí. Díky tomu jde bezpečně načíst
@@ -160,6 +216,12 @@ data class AppState(
             grades = grades.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
             exams = exams.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
             homework = homework.map { if (it.periodId.isBlank()) it.copy(periodId = currentId) else it },
+            attendance = attendance.map {
+                if (it.schoolYear.isBlank()) it.copy(schoolYear = normalizedSettings.schoolYear) else it
+            },
+            reportGrades = reportGrades.map {
+                if (it.schoolYear.isBlank()) it.copy(schoolYear = normalizedSettings.schoolYear) else it
+            },
         )
     }
 

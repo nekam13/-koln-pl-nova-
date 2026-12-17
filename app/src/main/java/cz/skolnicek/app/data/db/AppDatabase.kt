@@ -17,11 +17,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GradeEntity::class,
         ExamEntity::class,
         HomeworkEntity::class,
+        AttendanceEntity::class,
+        ReportGradeEntity::class,
         BellEntity::class,
         MetaEntity::class,
         DemoMarkerEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,9 +52,33 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE grades ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `attendance` (" +
+                        "`id` TEXT NOT NULL, `date` TEXT NOT NULL, `subjectId` TEXT NOT NULL, " +
+                        "`lessonId` TEXT, `slot` INTEGER, `status` TEXT NOT NULL, `planned` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, `schoolYear` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_attendance_date` ON `attendance` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_attendance_subjectId` ON `attendance` (`subjectId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `report_grades` (" +
+                        "`id` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `semester` INTEGER NOT NULL, " +
+                        "`value` TEXT NOT NULL, `note` TEXT NOT NULL, `schoolYear` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_report_grades_subjectId` ON `report_grades` (`subjectId`)")
+                db.execSQL("ALTER TABLE app_meta ADD COLUMN attendanceEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE app_meta ADD COLUMN attendanceScope TEXT NOT NULL DEFAULT 'SEMESTER'")
+                db.execSQL("ALTER TABLE app_meta ADD COLUMN attendanceThreshold INTEGER NOT NULL DEFAULT 25")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "skolnicek.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

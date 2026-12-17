@@ -68,6 +68,7 @@ data class GradeEntity(
     val star: Boolean,
     val date: String,
     val periodId: String,
+    val note: String,
 )
 
 @Entity(tableName = "exams")
@@ -94,6 +95,29 @@ data class HomeworkEntity(
     val periodId: String,
 )
 
+@Entity(tableName = "attendance", indices = [Index("date"), Index("subjectId")])
+data class AttendanceEntity(
+    @PrimaryKey val id: String,
+    val date: String,
+    val subjectId: String,
+    val lessonId: String?,
+    val slot: Int?,
+    val status: String,
+    val planned: Boolean,
+    val note: String,
+    val schoolYear: String,
+)
+
+@Entity(tableName = "report_grades", indices = [Index("subjectId")])
+data class ReportGradeEntity(
+    @PrimaryKey val id: String,
+    val subjectId: String,
+    val semester: Int,
+    val value: String,
+    val note: String,
+    val schoolYear: String,
+)
+
 @Entity(tableName = "bells")
 data class BellEntity(
     @PrimaryKey val slot: Int,
@@ -112,6 +136,9 @@ data class MetaEntity(
     val notifEnabled: Boolean,
     val lessonLead: Int,
     val reminderHour: Int,
+    val attendanceEnabled: Boolean,
+    val attendanceScope: String,
+    val attendanceThreshold: Int,
     val updatedAt: String?,
     val revision: Long,
 )

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,6 +33,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -50,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -57,17 +62,52 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.ScheduleEngine
+import cz.skolnicek.app.data.model.Suggestions
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.data.model.SubjectColors
 import cz.skolnicek.app.ui.theme.isDarkSurface
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+@Composable
+fun ConcentricCard(
+    modifier: Modifier = Modifier,
+    outerRadius: Dp = 28.dp,
+    inset: Dp = 18.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val inner = (outerRadius.value - inset.value).coerceAtLeast(4f).dp
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(inner),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(inset), content = content)
+    }
+}
+
+@Composable
+fun MaxWidthContent(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 840.dp,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth().widthIn(max = maxWidth)) { content() }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -252,7 +292,7 @@ fun Tag(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabular(),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -476,4 +516,75 @@ fun SmallSpacer() {
 @Composable
 fun WidthSpacer() {
     Spacer(Modifier.width(8.dp))
+}
+
+
+@Composable
+fun SmartSuggestionField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    suggestions: Suggestions,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onValueChange(it.take(80)) },
+            label = { Text(label) },
+            singleLine = true,
+            leadingIcon = leadingIcon?.let { { Icon(it, contentDescription = null) } },
+            trailingIcon = {
+                androidx.compose.material3.IconButton(onClick = { expanded = true }) {
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Zobrazit návrhy")
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (suggestions.preferred.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("U tohoto předmětu", style = MaterialTheme.typography.labelSmall) },
+                    onClick = {},
+                    enabled = false,
+                )
+                suggestions.preferred.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null) },
+                        onClick = {
+                            onValueChange(option)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+            if (suggestions.others.isNotEmpty()) {
+                if (suggestions.preferred.isNotEmpty()) HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Ostatní", style = MaterialTheme.typography.labelSmall) },
+                    onClick = {},
+                    enabled = false,
+                )
+                suggestions.others.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            onValueChange(option)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+            if (suggestions.isEmpty) {
+                DropdownMenuItem(
+                    text = { Text("Zatím žádné návrhy – napiš hodnotu ručně.") },
+                    onClick = {},
+                    enabled = false,
+                )
+            }
+        }
+    }
 }

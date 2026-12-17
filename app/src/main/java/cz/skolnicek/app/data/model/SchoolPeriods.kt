@@ -67,6 +67,30 @@ object SchoolPeriods {
         return LocalDate.of(year, 6, 30).toString()
     }
 
+    /** Rozsah školního roku: 1. 9. až konec roku. */
+    fun schoolYearRange(settings: AppSettings): Pair<LocalDate, LocalDate> {
+        val normalized = normalize(settings)
+        val end = parse(normalized.schoolYearEnd) ?: LocalDate.now()
+        return LocalDate.of(end.year - 1, 9, 1) to end
+    }
+
+    /** Rozsah aktuálního pololetí. */
+    fun semesterRange(settings: AppSettings): Pair<LocalDate, LocalDate> {
+        val normalized = normalize(settings)
+        val range = schoolYearRange(normalized)
+        val start = range.first
+        val end = range.second
+        val breakDate = parse(normalized.semesterBreak)
+            ?: parse(semesterBreakFor(normalized.schoolYearEnd))
+            ?: LocalDate.now()
+        return if (normalized.semester == 1) {
+            start to if (breakDate.isBefore(end)) breakDate else end
+        } else {
+            val secondStart = breakDate.plusDays(1)
+            (if (secondStart.isAfter(start)) secondStart else start) to end
+        }
+    }
+
     fun isDate(value: String): Boolean = parse(value) != null
 
     private fun parse(value: String): LocalDate? = try {

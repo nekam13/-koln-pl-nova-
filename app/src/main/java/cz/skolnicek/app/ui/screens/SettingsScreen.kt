@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -63,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import cz.skolnicek.app.BuildConfig
+import cz.skolnicek.app.data.model.AttendanceEngine
+import cz.skolnicek.app.data.model.AttendanceScope
 import cz.skolnicek.app.data.model.Grades
 import cz.skolnicek.app.data.model.Holiday
 import cz.skolnicek.app.data.model.ScheduleEngine
@@ -74,6 +79,7 @@ import cz.skolnicek.app.data.sync.SyncStatus
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.CardTitle
+import cz.skolnicek.app.ui.components.AttendanceSummaryBlock
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
@@ -81,6 +87,7 @@ import cz.skolnicek.app.ui.components.Tag
 import cz.skolnicek.app.ui.dialogs.DefaultScheduleDialog
 import cz.skolnicek.app.ui.dialogs.HolidayDialog
 import cz.skolnicek.app.ui.dialogs.NewSchoolYearDialog
+import cz.skolnicek.app.ui.dialogs.PlannedAbsenceDialog
 import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
@@ -104,6 +111,11 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     var receiveCode by remember { mutableStateOf("") }
     var semesterSwitchTarget by remember { mutableStateOf<Int?>(null) }
     var newYearOpen by remember { mutableStateOf(false) }
+    val attendance = state.settings.attendance
+    var attendanceEnabled by remember(attendance) { mutableStateOf(attendance.enabled) }
+    var attendanceScope by remember(attendance) { mutableStateOf(attendance.scope) }
+    var attendanceThreshold by remember(attendance) { mutableStateOf(attendance.thresholdPercent.toString()) }
+    var plannedAbsenceOpen by remember { mutableStateOf(false) }
 
     var notificationsEnabled by remember(notifications) { mutableStateOf(notifications.enabled) }
     var lead by remember(notifications) { mutableStateOf(notifications.lessonLead.toString()) }
@@ -147,8 +159,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
         pendingReceiveCode = null
     }
 
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("settings-list"),
+        modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth().fillMaxHeight().testTag("settings-list"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -341,6 +354,74 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+            }
+        }
+
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.Event, "Docházka a absence")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    Switch(checked = attendanceEnabled, onCheckedChange = { attendanceEnabled = it })
+                    Text("  Sledovat absenci", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    "Rychlé označení po hodině najdeš přímo v rozvrhu. Přehled a teplá mapa jsou u předmětů.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Rozsah výpočtu",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AttendanceScope.entries.forEach { scope ->
+                        FilterChip(
+                            selected = attendanceScope == scope,
+                            onClick = { attendanceScope = scope },
+                            label = { Text(scope.label) },
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = attendanceThreshold,
+                        onValueChange = { attendanceThreshold = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Práh absence (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = {
+                        viewModel.saveAttendanceSettings(
+                            enabled = attendanceEnabled,
+                            scope = attendanceScope,
+                            threshold = attendanceThreshold.toIntOrNull() ?: 20,
+                        )
+                    }) { Text("Uložit") }
+                }
+                if (attendance.enabled) {
+                    AttendanceSummaryBlock(
+                        AttendanceEngine.summary(state, null),
+                        Modifier.padding(top = 10.dp),
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { plannedAbsenceOpen = true },
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Event, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Naplánovat absenci")
+                }
             }
         }
 
@@ -698,6 +779,8 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
         }
     }
 
+    }
+
     if (holidayOpen) {
         HolidayDialog(
             defaultDate = ui.selectedDate,
@@ -747,12 +830,25 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
         )
     }
 
+    if (plannedAbsenceOpen) {
+        PlannedAbsenceDialog(
+            state = state,
+            defaultDate = ui.selectedDate,
+            onDismiss = { plannedAbsenceOpen = false },
+            onSave = { from, to, subjectId, slot, note ->
+                viewModel.planAttendance(from, to, subjectId, slot, note)
+                plannedAbsenceOpen = false
+            },
+        )
+    }
+
     if (defaultScheduleOpen) {
         DefaultScheduleDialog(
             weekday = ui.selectedDate.dayOfWeek.value.coerceIn(1, 5),
             subjects = state.subjects,
             bells = state.settings.bells,
             lessons = state.schedule,
+            state = state,
             onDismiss = { defaultScheduleOpen = false },
             onSave = { weekday, lessons ->
                 viewModel.saveDefaultDay(weekday, lessons)
@@ -791,7 +887,7 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     if (clearDemoOpen) {
         ConfirmDialog(
             title = "Smazat vzorová data?",
-            text = "Odstraní se ukázkové předměty, hodiny, známky, písemky a volno. Tvoje vlastní data zůstanou.",
+            text = "Odstraní se ukázkové předměty, hodiny, známky, písemky, domácí úkoly, docházka, výsledné známky a volno. Tvoje vlastní data zůstanou.",
             confirmLabel = "Smazat vzor",
             destructive = true,
             extraLabel = "Smazat vše",

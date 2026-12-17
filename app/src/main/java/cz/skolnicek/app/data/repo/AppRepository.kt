@@ -2,6 +2,7 @@ package cz.skolnicek.app.data.repo
 
 import androidx.room.withTransaction
 import cz.skolnicek.app.data.db.AppDatabase
+import cz.skolnicek.app.data.db.AttendanceEntity
 import cz.skolnicek.app.data.db.BellEntity
 import cz.skolnicek.app.data.db.DayExceptionEntity
 import cz.skolnicek.app.data.db.DemoMarkerEntity
@@ -12,8 +13,12 @@ import cz.skolnicek.app.data.db.HomeworkEntity
 import cz.skolnicek.app.data.db.LessonChangeEntity
 import cz.skolnicek.app.data.db.LessonEntity
 import cz.skolnicek.app.data.db.MetaEntity
+import cz.skolnicek.app.data.db.ReportGradeEntity
 import cz.skolnicek.app.data.db.SubjectEntity
 import cz.skolnicek.app.data.model.AppSettings
+import cz.skolnicek.app.data.model.AttendanceRecord
+import cz.skolnicek.app.data.model.AttendanceSettings
+import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DayException
@@ -25,6 +30,7 @@ import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.Lesson
 import cz.skolnicek.app.data.model.LessonChange
 import cz.skolnicek.app.data.model.NotificationSettings
+import cz.skolnicek.app.data.model.ReportGrade
 import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.Subject
@@ -150,6 +156,8 @@ class AppRepository(private val db: AppDatabase) {
             grades = state.grades.filterNot { it.subjectId == subjectId },
             exams = state.exams.filterNot { it.subjectId == subjectId },
             homework = state.homework.filterNot { it.subjectId == subjectId },
+            attendance = state.attendance.filterNot { it.subjectId == subjectId },
+            reportGrades = state.reportGrades.filterNot { it.subjectId == subjectId },
             exceptions = state.exceptions.mapNotNull { exception ->
                 val kept = exception.lessons.filterNot { it.subjectId == subjectId }
                 if (kept.isEmpty()) null else exception.copy(lessons = kept)
@@ -286,6 +294,135 @@ class AppRepository(private val db: AppDatabase) {
             grades = state.grades.filterNot { it.id == gradeId },
             exams = state.exams.map { if (it.gradeId == gradeId) it.copy(gradeId = null) else it },
         )
+    }
+
+    // ------------------------------------------------------------------ absence
+
+    suspend fun saveAttendanceSettings(settings: AttendanceSettings) = update { state ->
+        state.copy(settings = state.settings.copy(attendance = settings))
+    }
+
+    suspend fun saveAttendance(record: AttendanceRecord) = update { state ->
+        val stamped = record.copy(
+            schoolYear = record.schoolYear.ifBlank { state.settings.schoolYear },
+        )
+        val exists = state.attendance.any { it.id == stamped.id }
+        state.copy(
+            attendance = if (exists) {
+                state.attendance.map { if (it.id == stamped.id) stamped else it }
+            } else {
+                state.attendance + stamped
+            },
+        )
+    }
+
+    suspend fun deleteAttendance(attendanceId: String) = update { state ->
+        state.copy(attendance = state.attendance.filterNot { it.id == attendanceId })
+    }
+
+    /** Rychlé označení jedné hodiny. Stejný stav podruhé záznam odstraní. */
+    suspend fun setLessonAttendance(
+        date: LocalDate,
+        lesson: cz.skolnicek.app.data.model.ResolvedLesson,
+        status: AttendanceStatus?,
+    ) = update { state ->
+        val iso = date.toString()
+        val existing = state.attendance.firstOrNull {
+            it.date == iso && it.subjectId == lesson.subjectId &&
+                (it.lessonId == lesson.sourceId || it.lessonId == lesson.id)
+        }
+        val next = when {
+            status == null || (existing != null && existing.status == status) -> {
+                state.attendance.filterNot { it.id == existing?.id }
+            }
+            existing != null -> {
+                state.attendance.map {
+                    if (it.id == existing.id) {
+                        existing.copy(status = status, planned = date.isAfter(LocalDate.now()), note = "")
+                    } else {
+                        it
+                    }
+                }
+            }
+            else -> state.attendance + AttendanceRecord(
+                id = UUID.randomUUID().toString(),
+                date = iso,
+                subjectId = lesson.subjectId,
+                lessonId = lesson.sourceId,
+                slot = lesson.slot,
+                status = status,
+                planned = date.isAfter(LocalDate.now()),
+                schoolYear = state.settings.schoolYear,
+            )
+        }
+        state.copy(attendance = next)
+    }
+
+    /**
+     * Naplánuje absenci na rozsah dní. Pokud je zadaný předmět nebo hodina,
+     * vytvoří záznam jen pro odpovídající reálné hodiny v rozvrhu.
+     */
+    suspend fun planAttendance(
+        from: LocalDate,
+        to: LocalDate,
+        subjectId: String?,
+        slot: Int?,
+        note: String,
+    ) = update { state ->
+        if (to.isBefore(from)) return@update state
+        val created = mutableListOf<AttendanceRecord>()
+        var date = from
+        while (!date.isAfter(to)) {
+            ScheduleEngine.lessonsForDate(state, date)
+                .filter { !it.dropped }
+                .filter { subjectId == null || it.subjectId == subjectId }
+                .filter { slot == null || it.slot == slot }
+                .forEach { lesson ->
+                    val exists = state.attendance.any {
+                        it.date == date.toString() && it.subjectId == lesson.subjectId &&
+                            (it.lessonId == lesson.sourceId || it.lessonId == lesson.id)
+                    }
+                    if (!exists) {
+                        created += AttendanceRecord(
+                            id = UUID.randomUUID().toString(),
+                            date = date.toString(),
+                            subjectId = lesson.subjectId,
+                            lessonId = lesson.sourceId,
+                            slot = lesson.slot,
+                            status = AttendanceStatus.ABSENT,
+                            planned = true,
+                            note = note.trim(),
+                            schoolYear = state.settings.schoolYear,
+                        )
+                    }
+                }
+            date = date.plusDays(1)
+        }
+        if (created.isEmpty()) state else state.copy(attendance = state.attendance + created)
+    }
+
+    // ------------------------------------------------------------------ vysvědčení
+
+    suspend fun saveReportGrade(report: ReportGrade) = update { state ->
+        val stamped = report.copy(
+            schoolYear = report.schoolYear.ifBlank { state.settings.schoolYear },
+            semester = report.semester.coerceIn(1, 2),
+        )
+        val withoutSame = state.reportGrades.filterNot {
+            it.subjectId == stamped.subjectId && it.semester == stamped.semester && it.id != stamped.id
+        }
+        val exists = withoutSame.any { it.id == stamped.id }
+        state.copy(
+            reportGrades = if (exists) {
+                withoutSame.map { if (it.id == stamped.id) stamped else it }
+            } else {
+                withoutSame + stamped
+            },
+        )
+    }
+
+    suspend fun deleteReportGrade(id: String) = update { state ->
+        state.copy(reportGrades = state.reportGrades.filterNot { it.id == id })
     }
 
     // ------------------------------------------------------------------ volno
@@ -426,6 +563,8 @@ class AppRepository(private val db: AppDatabase) {
                 grades = current.grades.filterNot { "grade:${it.id}" in markers || it.subjectId in removedSubjects },
                 exams = current.exams.filterNot { "exam:${it.id}" in markers || it.subjectId in removedSubjects },
                 homework = current.homework.filterNot { "homework:${it.id}" in markers || it.subjectId in removedSubjects },
+                attendance = current.attendance.filterNot { "attendance:${it.id}" in markers || it.subjectId in removedSubjects },
+                reportGrades = current.reportGrades.filterNot { "report:${it.id}" in markers || it.subjectId in removedSubjects },
                 holidays = current.holidays.filterNot { holidayKey(it) in markers },
                 exceptions = current.exceptions.mapNotNull { exception ->
                     val kept = exception.lessons.filterNot { change ->
@@ -548,6 +687,8 @@ class AppRepository(private val db: AppDatabase) {
         state.grades.forEach { add("grade:${it.id}") }
         state.exams.forEach { add("exam:${it.id}") }
         state.homework.forEach { add("homework:${it.id}") }
+        state.attendance.forEach { add("attendance:${it.id}") }
+        state.reportGrades.forEach { add("report:${it.id}") }
         state.holidays.forEach { add(holidayKey(it)) }
         state.exceptions.forEach { exception ->
             exception.lessons.forEach { add(changeKey(exception.date, it)) }
@@ -577,7 +718,7 @@ class AppRepository(private val db: AppDatabase) {
             )
         }
         val grades = dao.grades().map {
-            Grade(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId)
+            Grade(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId, it.note)
         }.sortedWith(compareByDescending<Grade> { it.date }.thenBy { it.id })
         val exams = dao.exams().map {
             Exam(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
@@ -585,6 +726,22 @@ class AppRepository(private val db: AppDatabase) {
         val homework = dao.homework().map {
             Homework(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
         }.sortedWith(compareBy<Homework> { it.date }.thenBy { it.title })
+        val attendance = dao.attendance().map {
+            AttendanceRecord(
+                id = it.id,
+                date = it.date,
+                subjectId = it.subjectId,
+                lessonId = it.lessonId,
+                slot = it.slot,
+                status = runCatching { AttendanceStatus.valueOf(it.status) }.getOrDefault(AttendanceStatus.ABSENT),
+                planned = it.planned,
+                note = it.note,
+                schoolYear = it.schoolYear,
+            )
+        }.sortedWith(compareBy<AttendanceRecord> { it.date }.thenBy { it.subjectId })
+        val reportGrades = dao.reportGrades().map {
+            ReportGrade(it.id, it.subjectId, it.semester, it.value, it.note, it.schoolYear)
+        }
         return AppState(
             version = meta.version,
             subjects = subjects,
@@ -594,6 +751,8 @@ class AppRepository(private val db: AppDatabase) {
             grades = grades,
             exams = exams,
             homework = homework,
+            attendance = attendance,
+            reportGrades = reportGrades,
             settings = AppSettings(
                 schoolYearEnd = meta.schoolYearEnd,
                 schoolYear = meta.schoolYear,
@@ -604,6 +763,12 @@ class AppRepository(private val db: AppDatabase) {
                     enabled = meta.notifEnabled,
                     lessonLead = meta.lessonLead,
                     testReminderHour = meta.reminderHour,
+                ),
+                attendance = AttendanceSettings(
+                    enabled = meta.attendanceEnabled,
+                    scope = runCatching { cz.skolnicek.app.data.model.AttendanceScope.valueOf(meta.attendanceScope) }
+                        .getOrDefault(cz.skolnicek.app.data.model.AttendanceScope.SEMESTER),
+                    thresholdPercent = meta.attendanceThreshold.coerceIn(0, 100),
                 ),
             ),
             updatedAt = meta.updatedAt,
@@ -621,6 +786,8 @@ class AppRepository(private val db: AppDatabase) {
             dao.clearGrades()
             dao.clearExams()
             dao.clearHomework()
+            dao.clearAttendance()
+            dao.clearReportGrades()
             dao.clearBells()
             dao.clearDemoMarkers()
 
@@ -663,7 +830,7 @@ class AppRepository(private val db: AppDatabase) {
             )
             dao.insertGrades(
                 state.grades.map {
-                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId)
+                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId, it.note)
                 },
             )
             dao.insertExams(
@@ -674,6 +841,26 @@ class AppRepository(private val db: AppDatabase) {
             dao.insertHomework(
                 state.homework.map {
                     HomeworkEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
+                },
+            )
+            dao.insertAttendance(
+                state.attendance.map {
+                    AttendanceEntity(
+                        id = it.id,
+                        date = it.date,
+                        subjectId = it.subjectId,
+                        lessonId = it.lessonId,
+                        slot = it.slot,
+                        status = it.status.name,
+                        planned = it.planned,
+                        note = it.note,
+                        schoolYear = it.schoolYear,
+                    )
+                },
+            )
+            dao.insertReportGrades(
+                state.reportGrades.map {
+                    ReportGradeEntity(it.id, it.subjectId, it.semester, it.value, it.note, it.schoolYear)
                 },
             )
             dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
@@ -687,6 +874,9 @@ class AppRepository(private val db: AppDatabase) {
                     notifEnabled = state.settings.notifications.enabled,
                     lessonLead = state.settings.notifications.lessonLead,
                     reminderHour = state.settings.notifications.testReminderHour,
+                    attendanceEnabled = state.settings.attendance.enabled,
+                    attendanceScope = state.settings.attendance.scope.name,
+                    attendanceThreshold = state.settings.attendance.thresholdPercent,
                     updatedAt = state.updatedAt,
                     revision = state.revision,
                 ),

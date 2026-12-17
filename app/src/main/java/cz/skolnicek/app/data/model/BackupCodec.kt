@@ -59,6 +59,16 @@ object BackupCodec {
         }
         if (state.grades.any { it.value !in Grades.values }) errors += "Známka má neplatnou hodnotu."
         if (state.grades.any { it.weight !in 1..10 }) errors += "Váha známky musí být 1 až 10."
+        if (state.attendance.any { it.id.isBlank() || it.subjectId !in subjectIds || !isIsoDate(it.date) }) {
+            errors += "Absence musí mít ID, existující předmět a platné datum."
+        }
+        if (state.reportGrades.any {
+                it.id.isBlank() || it.subjectId !in subjectIds || it.semester !in 1..2 ||
+                    it.value !in Grades.values
+            }
+        ) {
+            errors += "Výsledná známka musí mít existující předmět, pololetí 1 nebo 2 a platnou známku."
+        }
         if (state.exams.any { it.id.isBlank() || it.title.isBlank() || it.subjectId !in subjectIds }) {
             errors += "Písemka musí mít název a existující předmět."
         }
@@ -80,6 +90,9 @@ object BackupCodec {
         val notifications = state.settings.notifications
         if (notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
         if (notifications.testReminderHour !in 0..23) errors += "Hodina upozornění musí být 0 až 23."
+        if (state.settings.attendance.thresholdPercent !in 0..100) {
+            errors += "Práh absence musí být 0 až 100 procent."
+        }
         if (state.holidays.any { it.name.isBlank() || !isIsoDate(it.from) || !isIsoDate(it.to) || it.from > it.to }) {
             errors += "Volno má neplatné datum nebo název."
         }

@@ -15,3 +15,7 @@ captures/
 keystore/
 keystore.properties
 .kotlin/
+
+# lokální artefakty
+*.apk
+Material-design-guide.pdf

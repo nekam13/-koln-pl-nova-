@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,10 +116,12 @@ private fun DayCell(
     val shape = if (selected) expressiveShape(date.dayOfMonth) else RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
+            .aspectRatio(1f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .background(container, shape)
-            .padding(vertical = 8.dp),
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = ScheduleEngine.shortDay(date.dayOfWeek.value),
