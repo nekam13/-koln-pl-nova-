@@ -17,18 +17,17 @@ object SubjectColors {
         return (unsigned % 360L).toInt()
     }
 
-    fun paletteFor(name: String): SubjectPalette {
-        val hue = hueFor(name)
-        return SubjectPalette(
-            hue = hue,
-            lightContainer = hsl(hue, 0.55, 0.90),
-            lightContent = hsl(hue, 0.50, 0.24),
-            darkContainer = hsl(hue, 0.32, 0.24),
-            darkContent = hsl(hue, 0.60, 0.86),
-            lightAccent = hsl(hue, 0.52, 0.42),
-            darkAccent = hsl(hue, 0.58, 0.68),
-        )
-    }
+    fun paletteFor(name: String): SubjectPalette = paletteForHue(hueFor(name))
+
+    fun paletteForHue(hue: Int): SubjectPalette = SubjectPalette(
+        hue = hue,
+        lightContainer = hsl(hue, 0.55, 0.90),
+        lightContent = hsl(hue, 0.50, 0.24),
+        darkContainer = hsl(hue, 0.32, 0.24),
+        darkContent = hsl(hue, 0.60, 0.86),
+        lightAccent = hsl(hue, 0.52, 0.42),
+        darkAccent = hsl(hue, 0.58, 0.68),
+    )
 
     fun hsl(hue: Int, saturation: Double, lightness: Double): Int {
         val h = (((hue % 360) + 360) % 360) / 360.0

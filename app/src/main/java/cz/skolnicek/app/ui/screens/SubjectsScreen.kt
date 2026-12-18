@@ -1,6 +1,7 @@
 package cz.skolnicek.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +15,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -44,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.AppState
@@ -60,9 +67,12 @@ import cz.skolnicek.app.data.model.TrendBucket
 import cz.skolnicek.app.data.model.TrendPeriod
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
+import cz.skolnicek.app.ui.components.AttendanceHeatmap
+import cz.skolnicek.app.ui.components.AttendanceSummaryBlock
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.ExpressiveBadge
 import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.GradeTrendChart
 import cz.skolnicek.app.ui.components.PageHeader
@@ -320,9 +330,14 @@ private fun SubjectsOverview(
     val overall = remember(currentGrades) { Grades.weightedAverage(currentGrades) }
     var trendPeriod by rememberSaveable { mutableStateOf(TrendPeriod.WEEK.name) }
     val period = TrendPeriod.entries.firstOrNull { it.name == trendPeriod } ?: TrendPeriod.WEEK
-    val buckets = remember(currentGrades, period) {
-        GradeAnalytics.trend(currentGrades, period, LocalDate.now(), null)
+    var filterSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    val filteredGrades = remember(currentGrades, filterSubjectId) {
+        currentGrades.filter { filterSubjectId == null || it.subjectId == filterSubjectId }
     }
+    val buckets = remember(filteredGrades, period) {
+        GradeAnalytics.trend(filteredGrades, period, LocalDate.now(), null)
+    }
+    val filteredAverage = remember(filteredGrades) { Grades.weightedAverage(filteredGrades) }
     val attendanceSummary = remember(state.currentAttendance, state.settings.attendance, state.schedule) {
         if (state.settings.attendance.enabled) AttendanceEngine.summary(state, null) else null
     }
@@ -342,13 +357,23 @@ private fun SubjectsOverview(
                 )
             }
             item {
-                SubjectsSummaryCard(
-                    state = state,
+                OverallAverageCard(
                     overall = overall,
                     gradeCount = currentGrades.size,
+                    subjectCount = state.subjects.size,
+                )
+            }
+            item {
+                SummaryPager(
+                    state = state,
+                    currentGrades = currentGrades,
+                    overall = overall,
+                    filteredAverage = filteredAverage,
                     attendanceSummary = attendanceSummary,
                     period = period,
                     onPeriodChange = { trendPeriod = it.name },
+                    filterSubjectId = filterSubjectId,
+                    onFilterChange = { filterSubjectId = it },
                     buckets = buckets,
                 )
             }
@@ -379,19 +404,17 @@ private fun SubjectsOverview(
                         onClick = { onSelect(subject.id) },
                     )
                 }
+                item {
+                    AddSubjectCard(onClick = onAddSubject)
+                }
             }
         }
 
         ExpandableFabMenu(
             expanded = fabExpanded,
             onExpandedChange = { fabExpanded = it },
-            contentDescription = "Přidat předmět, známku nebo absenci",
+            contentDescription = "Přidat známku nebo absenci",
             actions = listOf(
-                FabMenuAction(
-                    label = "Přidat předmět",
-                    icon = Icons.Rounded.LibraryAdd,
-                    onClick = onAddSubject,
-                ),
                 FabMenuAction(
                     label = "Přidat známku",
                     icon = Icons.Rounded.Grade,
@@ -411,14 +434,10 @@ private fun SubjectsOverview(
 }
 
 @Composable
-private fun SubjectsSummaryCard(
-    state: AppState,
+private fun OverallAverageCard(
     overall: Double?,
     gradeCount: Int,
-    attendanceSummary: AttendanceSummary?,
-    period: TrendPeriod,
-    onPeriodChange: (TrendPeriod) -> Unit,
-    buckets: List<TrendBucket>,
+    subjectCount: Int,
 ) {
     SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -438,48 +457,105 @@ private fun SubjectsSummaryCard(
             Column(Modifier.weight(1f)) {
                 Text("Celkový vážený průměr", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "$gradeCount ${Czech.grades(gradeCount)} · ${state.subjects.size} ${Czech.subjects(state.subjects.size)}",
+                    "$gradeCount ${Czech.grades(gradeCount)} · $subjectCount ${Czech.subjects(subjectCount)}",
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                attendanceSummary?.let { summary ->
-                    Row(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Tag(
-                            AttendanceEngine.compactText(summary),
-                            container = if (summary.overThreshold) {
-                                MaterialTheme.colorScheme.errorContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            content = if (summary.overThreshold) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                        )
-                        Text(
-                            "Pozdní ${summary.late} · Brzký ${summary.early}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(
+                    "Karty níže přetáhneš do strany.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun SummaryPager(
+    state: AppState,
+    currentGrades: List<Grade>,
+    overall: Double?,
+    filteredAverage: Double?,
+    attendanceSummary: AttendanceSummary?,
+    period: TrendPeriod,
+    onPeriodChange: (TrendPeriod) -> Unit,
+    filterSubjectId: String?,
+    onFilterChange: (String?) -> Unit,
+    buckets: List<TrendBucket>,
+) {
+    val pageCount = if (attendanceSummary != null) 2 else 1
+    val pagerState = rememberPagerState(pageCount = { pageCount })
+    Column {
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth().testTag("subjects-summary-pager"),
+        ) { page ->
+            if (page == 0) {
+                GradeTrendCard(
+                    state = state,
+                    overall = overall,
+                    filteredAverage = filteredAverage,
+                    gradeCount = currentGrades.size,
+                    period = period,
+                    onPeriodChange = onPeriodChange,
+                    filterSubjectId = filterSubjectId,
+                    onFilterChange = onFilterChange,
+                    buckets = buckets,
+                )
+            } else {
+                AttendanceOverviewCard(state = state, summary = attendanceSummary)
+            }
+        }
+        if (pageCount > 1) {
+            PagerDots(
+                count = pageCount,
+                current = pagerState.currentPage,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GradeTrendCard(
+    state: AppState,
+    overall: Double?,
+    filteredAverage: Double?,
+    gradeCount: Int,
+    period: TrendPeriod,
+    onPeriodChange: (TrendPeriod) -> Unit,
+    filterSubjectId: String?,
+    onFilterChange: (String?) -> Unit,
+    buckets: List<TrendBucket>,
+) {
+    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Insights, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
-            Text(
-                "Vývoj známek",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Vývoj známek",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (filterSubjectId == null) {
+                        "Celkem · $gradeCount ${Czech.grades(gradeCount)} · ${Grades.formatAverage(overall)}"
+                    } else {
+                        "${state.subjectName(filterSubjectId)} · ${Grades.formatAverage(filteredAverage)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             TrendPeriod.entries.forEach { option ->
                 FilterChip(
                     selected = period == option,
@@ -488,7 +564,131 @@ private fun SubjectsSummaryCard(
                 )
             }
         }
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = filterSubjectId == null,
+                onClick = { onFilterChange(null) },
+                label = { Text("Vše") },
+            )
+            state.subjects.forEach { subject ->
+                FilterChip(
+                    selected = filterSubjectId == subject.id,
+                    onClick = { onFilterChange(subject.id) },
+                    label = { Text(subject.abbr) },
+                )
+            }
+        }
         GradeTrendChart(buckets, Modifier.padding(top = 4.dp), chartHeight = 118.dp)
+    }
+}
+
+@Composable
+private fun AttendanceOverviewCard(
+    state: AppState,
+    summary: AttendanceSummary?,
+) {
+    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Přehled absence",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Odučené hodiny, absence a posledních 30 dní",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (summary != null) {
+            AttendanceSummaryBlock(summary, Modifier.padding(top = 10.dp))
+            AttendanceHeatmap(
+                state = state,
+                today = LocalDate.now(),
+                days = 30,
+                columns = 8,
+                cellSize = 32.dp,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PagerDots(count: Int, current: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .semantics { contentDescription = "Strana ${current + 1} z $count" },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val width by animateDpAsState(
+                targetValue = if (index == current) 22.dp else 8.dp,
+                label = "pager-dot-width",
+            )
+            Box(
+                Modifier
+                    .padding(horizontal = 3.dp)
+                    .size(width = width, height = 8.dp)
+                    .background(
+                        if (index == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        CircleShape,
+                    ),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Přetáhni do strany",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AddSubjectCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveBadge(
+                icon = Icons.Rounded.LibraryAdd,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                seed = 31,
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Přidat předmět", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Nový předmět, známky a vážený průměr",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

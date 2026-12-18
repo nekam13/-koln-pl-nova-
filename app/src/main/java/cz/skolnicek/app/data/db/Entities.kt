@@ -57,6 +57,7 @@ data class HolidayEntity(
     val from: String,
     val to: String,
     val position: Int,
+    val source: String = "",
 )
 
 @Entity(tableName = "grades")
@@ -118,6 +119,21 @@ data class ReportGradeEntity(
     val schoolYear: String,
 )
 
+@Entity(tableName = "activities", indices = [Index("weekday")])
+data class ActivityEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val weekday: Int,
+    val start: String,
+    val end: String,
+    val place: String,
+    val note: String,
+    val color: Int,
+    val icon: String,
+    val date: String,
+    val position: Int,
+)
+
 @Entity(tableName = "bells")
 data class BellEntity(
     @PrimaryKey val slot: Int,
@@ -139,6 +155,7 @@ data class MetaEntity(
     val attendanceEnabled: Boolean,
     val attendanceScope: String,
     val attendanceThreshold: Int,
+    val region: String,
     val updatedAt: String?,
     val revision: Long,
 )

@@ -96,6 +96,14 @@ object BackupCodec {
         if (state.holidays.any { it.name.isBlank() || !isIsoDate(it.from) || !isIsoDate(it.to) || it.from > it.to }) {
             errors += "Volno má neplatné datum nebo název."
         }
+        if (state.activities.any {
+                it.id.isBlank() || it.name.isBlank() || it.weekday !in 1..7 ||
+                    !isTime(it.start) || !isTime(it.end) || it.start >= it.end ||
+                    (it.date.isNotBlank() && !isIsoDate(it.date))
+            }
+        ) {
+            errors += "Mimoškolní aktivita musí mít název, platný den a čas začátku před koncem."
+        }
         state.exceptions.forEach { exception ->
             if (!isIsoDate(exception.date)) errors += "Suplování má neplatné datum."
             exception.lessons.forEach { change ->

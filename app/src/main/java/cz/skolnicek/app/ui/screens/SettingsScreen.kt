@@ -68,6 +68,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import cz.skolnicek.app.BuildConfig
 import cz.skolnicek.app.data.model.AttendanceEngine
 import cz.skolnicek.app.data.model.AttendanceScope
+import cz.skolnicek.app.data.model.CzechCalendar
 import cz.skolnicek.app.data.model.Grades
 import cz.skolnicek.app.data.model.Holiday
 import cz.skolnicek.app.data.model.ScheduleEngine
@@ -84,6 +85,7 @@ import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.Tag
+import cz.skolnicek.app.ui.components.tabular
 import cz.skolnicek.app.ui.dialogs.DefaultScheduleDialog
 import cz.skolnicek.app.ui.dialogs.HolidayDialog
 import cz.skolnicek.app.ui.dialogs.NewSchoolYearDialog
@@ -439,6 +441,39 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    "Oblast pro svátky a prázdniny",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CzechCalendar.regions.forEach { region ->
+                        FilterChip(
+                            selected = state.settings.region == region.id,
+                            onClick = { viewModel.applyCzechCalendar(region.id) },
+                            label = { Text(region.label) },
+                        )
+                    }
+                }
+                Text(
+                    "Svátky, podzimní, vánoční, pololetní, velikonoční i jarní prázdniny podle kraje se uloží offline. " +
+                        "Každý den pak můžeš ručně upravit nebo doplnit.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (state.settings.region.isNotBlank()) {
+                    val regionLabel = CzechCalendar.regionLabel(state.settings.region).orEmpty()
+                    FilledTonalButton(
+                        onClick = { viewModel.applyCzechCalendar(state.settings.region) },
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        Icon(Icons.Rounded.BeachAccess, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Aktualizovat pro $regionLabel")
+                    }
+                }
                 if (state.holidays.isEmpty()) {
                     Text(
                         "Zatím nemáš zadané žádné volno.",
@@ -463,9 +498,12 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                             val to = ScheduleEngine.parseDate(holiday.to)?.let(ScheduleEngine::formattedDateShort) ?: holiday.to
                             Text(
                                 "$from – $to",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (holiday.source == CzechCalendar.SOURCE) {
+                                Tag("Z kalendáře oblasti")
+                            }
                         }
                         IconButton(onClick = { holidayToDelete = holiday }) {
                             Icon(

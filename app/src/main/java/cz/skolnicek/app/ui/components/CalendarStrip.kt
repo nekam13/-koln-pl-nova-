@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.ScheduleEngine
@@ -83,6 +84,7 @@ fun CalendarStrip(
                     hovered = dragState.hoverKey == key,
                     modifier = Modifier
                         .weight(1f)
+                        .testTag(key)
                         .dropTarget(dragState, key)
                         .clickable { onSelectDate(date) },
                 )

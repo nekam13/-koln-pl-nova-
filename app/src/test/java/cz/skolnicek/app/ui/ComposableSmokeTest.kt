@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.skolnicek.app.data.model.Activity
+import cz.skolnicek.app.data.model.ActivityIcon
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.LessonGroup
@@ -25,6 +27,7 @@ import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
+import cz.skolnicek.app.ui.components.ActivityCard
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
@@ -61,6 +64,19 @@ class ComposableSmokeTest {
         compose.onNodeWithText("Matematika").assertIsDisplayed()
         compose.onNodeWithText("Nováková · H1–H2").assertIsDisplayed()
         compose.onNodeWithText("dvojhodinovka").assertIsDisplayed()
+    }
+
+    @Test
+    fun currentLessonIsMarkedInTheList() {
+        val lesson = ResolvedLesson("a", "a", "mat", 1, "Nováková", "204", "08:00", "08:45")
+        val group = LessonGroup(lesson, "08:45", false, listOf("a"), 1)
+        compose.setContent {
+            SkolnicekTheme(ThemeMode.LIGHT, AccentChoice.TEAL, false) {
+                val drag = remember { DragDropState() }
+                LessonCard(group, subject, emptyList(), drag, current = true) {}
+            }
+        }
+        compose.onNodeWithText("Právě probíhá").assertIsDisplayed()
     }
 
     @Test
@@ -169,4 +185,26 @@ class ComposableSmokeTest {
         compose.onNodeWithText("Žádné hodiny").assertIsDisplayed()
         compose.onNodeWithText("Přidat").assertIsDisplayed()
     }
+    @Test
+    fun activityCardShowsNameTimeAndType() {
+        val activity = Activity(
+            id = "act-1",
+            name = "Fotbal",
+            weekday = 2,
+            start = "17:00",
+            end = "18:30",
+            place = "Hřiště",
+            icon = ActivityIcon.SPORT,
+        )
+        compose.setContent {
+            SkolnicekTheme(ThemeMode.LIGHT, AccentChoice.TEAL, false) {
+                ActivityCard(activity = activity, onClick = {})
+            }
+        }
+        compose.onNodeWithText("Fotbal").assertIsDisplayed()
+        compose.onNodeWithText("17:00").assertIsDisplayed()
+        compose.onNodeWithText("Mimoškolní · každý týden").assertIsDisplayed()
+        compose.onNodeWithText("Hřiště").assertIsDisplayed()
+    }
+
 }

@@ -52,7 +52,37 @@ data class Holiday(
     val name: String,
     val from: String,
     val to: String,
+    /** Prázdné u ručně zadaného volna, [CzechCalendar.SOURCE] u dat z kalendáře oblasti. */
+    val source: String = "",
 )
+
+@Serializable
+enum class ActivityIcon(val label: String) {
+    SPORT("Sport"),
+    MUSIC("Hudba"),
+    ART("Umění"),
+    CLUB("Kroužek"),
+    SCHOOL("Škola"),
+    OTHER("Jiné"),
+}
+
+/** Mimoškolní aktivita. Prázdné [date] znamená opakování každý týden ve [weekday]. */
+@Serializable
+data class Activity(
+    val id: String,
+    val name: String,
+    val weekday: Int,
+    val start: String,
+    val end: String,
+    val place: String = "",
+    val note: String = "",
+    val color: Int = 210,
+    val icon: ActivityIcon = ActivityIcon.SPORT,
+    val date: String = "",
+) {
+    fun occursOn(day: LocalDate): Boolean =
+        if (date.isNotBlank()) date == day.toString() else weekday == day.dayOfWeek.value
+}
 
 @Serializable
 data class Grade(
@@ -92,6 +122,7 @@ data class Homework(
 
 @Serializable
 enum class AttendanceStatus(val label: String) {
+    PRESENT("Přítomen"),
     ABSENT("Absence"),
     LATE("Pozdní příchod"),
     EARLY("Brzký odchod"),
@@ -156,6 +187,8 @@ data class AppSettings(
     val bells: List<Bell> = emptyList(),
     val notifications: NotificationSettings = NotificationSettings(),
     val attendance: AttendanceSettings = AttendanceSettings(),
+    /** Identifikátor kraje pro načtení svátků a prázdnin, např. `JHM`. */
+    val region: String = "",
 )
 
 @Serializable
@@ -170,6 +203,7 @@ data class AppState(
     val homework: List<Homework> = emptyList(),
     val attendance: List<AttendanceRecord> = emptyList(),
     val reportGrades: List<ReportGrade> = emptyList(),
+    val activities: List<Activity> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val updatedAt: String? = null,
     val revision: Long = 0L,
@@ -177,7 +211,8 @@ data class AppState(
     val isEmpty: Boolean
         get() = subjects.isEmpty() && schedule.isEmpty() && grades.isEmpty() &&
             exams.isEmpty() && homework.isEmpty() && attendance.isEmpty() &&
-            reportGrades.isEmpty() && holidays.isEmpty() && exceptions.isEmpty()
+            reportGrades.isEmpty() && holidays.isEmpty() && exceptions.isEmpty() &&
+            activities.isEmpty()
 
     /** Identifikátor aktuálního pololetí, např. `2025/2026-1`. */
     val periodId: String

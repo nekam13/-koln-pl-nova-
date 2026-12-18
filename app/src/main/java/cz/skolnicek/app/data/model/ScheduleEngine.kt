@@ -123,6 +123,11 @@ object ScheduleEngine {
     fun lessonsForDate(state: AppState, date: LocalDate): List<ResolvedLesson> =
         scheduleForDate(state, date).lessons
 
+    /** Mimoškolní aktivity dne. Nejsou součástí vyučování ani docházky. */
+    fun activitiesForDate(state: AppState, date: LocalDate): List<Activity> =
+        state.activities.filter { it.occursOn(date) }
+            .sortedWith(compareBy({ it.start }, { it.name.lowercase(czechLocale) }))
+
     /** Výchozí rozvrh bez volna a bez suplování (pro náhled „běžného“ dne). */
     fun baseLessons(state: AppState, weekday: Int): List<ResolvedLesson> =
         state.schedule.filter { it.weekday == weekday }

@@ -143,9 +143,11 @@ fun AttendanceRecordDialog(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = planned, onCheckedChange = { planned = it })
-                    Text("  Plánovaná absence", style = MaterialTheme.typography.bodyMedium)
+                if (status != AttendanceStatus.PRESENT) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(checked = planned, onCheckedChange = { planned = it })
+                        Text("  Plánovaná absence", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 OutlinedTextField(
                     value = note,
@@ -157,7 +159,17 @@ fun AttendanceRecordDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(record.copy(status = status, planned = planned, note = note.trim())) }) {
+            TextButton(
+                onClick = {
+                    onSave(
+                        record.copy(
+                            status = status,
+                            planned = planned && status != AttendanceStatus.PRESENT,
+                            note = note.trim(),
+                        ),
+                    )
+                },
+            ) {
                 Text("Uložit")
             }
         },

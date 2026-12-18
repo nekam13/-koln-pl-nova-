@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.documentfile.provider.DocumentFile
 import cz.skolnicek.app.SkolnicekApp
+import cz.skolnicek.app.data.model.Activity
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.AttendanceRecord
 import cz.skolnicek.app.data.model.AttendanceScope
@@ -252,6 +253,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "Plánovaná absence byla zapsána do rozvrhu."
     }
 
+    fun markDayPresent(date: LocalDate) = action {
+        val count = repository.markDayPresent(date)
+        if (count == 0) {
+            "Docházka už byla vyplněná."
+        } else {
+            "Přítomnost potvrzena u $count ${if (count == 1) "hodiny" else "hodin"}."
+        }
+    }
+
     fun deleteAttendance(record: AttendanceRecord) = action {
         repository.deleteAttendance(record.id)
         _undoEvents.emit(UndoEvent("Záznam absence smazán.") { repository.saveAttendance(record) })
@@ -295,6 +305,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "Hodina přesunuta jen pro tento den."
     }
 
+    // ------------------------------------------------------------------ aktivity
+
+    fun saveActivity(activity: Activity) = action {
+        val exists = repository.state.value.activities.any { it.id == activity.id }
+        repository.saveActivity(activity)
+        if (exists) "Aktivita upravena." else "Aktivita přidána do rozvrhu."
+    }
+
+    fun deleteActivity(activity: Activity) = action {
+        repository.deleteActivity(activity.id)
+        _undoEvents.emit(UndoEvent("Aktivita smazána.") { repository.saveActivity(activity) })
+        null
+    }
+
     fun moveExam(examId: String, date: LocalDate, lessonKey: String? = null) = action {
         repository.moveExam(examId, date, lessonKey)
         val exam = repository.state.value.exams.firstOrNull { it.id == examId }
@@ -310,6 +334,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.addHoliday(holiday)
             "Volno přidáno do kalendáře."
         }
+    }
+
+    fun applyCzechCalendar(regionId: String) = action {
+        repository.applyCzechCalendar(regionId)
+        val label = cz.skolnicek.app.data.model.CzechCalendar.regionLabel(regionId).orEmpty()
+        val count = repository.state.value.holidays.count {
+            it.source == cz.skolnicek.app.data.model.CzechCalendar.SOURCE
+        }
+        "Svátky a prázdniny pro $label jsou načtené offline ($count záznamů)."
     }
 
     fun deleteHoliday(holiday: Holiday) = action {

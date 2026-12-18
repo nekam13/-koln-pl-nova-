@@ -38,6 +38,9 @@ interface SkolnicekDao {
     @Query("SELECT * FROM report_grades ORDER BY subjectId, semester")
     suspend fun reportGrades(): List<ReportGradeEntity>
 
+    @Query("SELECT * FROM activities ORDER BY weekday, start, position")
+    suspend fun activities(): List<ActivityEntity>
+
     @Query("SELECT * FROM bells ORDER BY slot")
     suspend fun bells(): List<BellEntity>
 
@@ -78,6 +81,9 @@ interface SkolnicekDao {
     suspend fun insertReportGrades(items: List<ReportGradeEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertActivities(items: List<ActivityEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBells(items: List<BellEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -115,6 +121,9 @@ interface SkolnicekDao {
 
     @Query("DELETE FROM report_grades")
     suspend fun clearReportGrades()
+
+    @Query("DELETE FROM activities")
+    suspend fun clearActivities()
 
     @Query("DELETE FROM bells")
     suspend fun clearBells()

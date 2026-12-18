@@ -4,14 +4,18 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.skolnicek.app.data.db.AppDatabase
+import cz.skolnicek.app.data.model.Activity
 import cz.skolnicek.app.data.model.AppSettings
+import cz.skolnicek.app.data.model.AttendanceEngine
 import cz.skolnicek.app.data.model.AttendanceRecord
 import cz.skolnicek.app.data.model.AttendanceScope
 import cz.skolnicek.app.data.model.AttendanceSettings
 import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.Bell
+import cz.skolnicek.app.data.model.CzechCalendar
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Grade
+import cz.skolnicek.app.data.model.Holiday
 import cz.skolnicek.app.data.model.Homework
 import cz.skolnicek.app.data.model.ReportGrade
 import cz.skolnicek.app.data.model.Lesson
@@ -392,4 +396,75 @@ class AppRepositoryTest {
         assertEquals(before.revision + 1, after.revision)
         assertNotNull(after.updatedAt)
     }
+    @Test
+    fun `activity persists and demo activities are cleared with the demo`() = runBlocking {
+        repository.load()
+        assertTrue(repository.state.value.activities.isNotEmpty())
+
+        val activity = Activity("act-robotika", "Kroužek robotiky", 4, "15:00", "16:00", place = "Dílna")
+        repository.saveActivity(activity)
+
+        val second = AppRepository(db)
+        second.load()
+        assertEquals("Kroužek robotiky", second.state.value.activities.first { it.id == "act-robotika" }.name)
+
+        repository.clearDemoData()
+        assertTrue(repository.state.value.activities.any { it.id == "act-robotika" })
+        assertTrue(repository.state.value.activities.none { it.id == "act-fotbal" })
+
+        repository.deleteActivity("act-robotika")
+        assertTrue(repository.state.value.activities.isEmpty())
+    }
+
+    @Test
+    fun `mark whole day present fills missing lessons and keeps absences`() = runBlocking {
+        val monday = LocalDate.of(2026, 3, 2)
+        repository.importState(DemoData.create(monday))
+        val lessons = ScheduleEngine.lessonsForDate(repository.state.value, monday).filter { !it.dropped }
+        assertTrue(lessons.size > 1)
+        val absent = lessons.first()
+        repository.setLessonAttendance(monday, absent, AttendanceStatus.ABSENT)
+
+        val before = AttendanceEngine.summary(repository.state.value, null, AttendanceScope.SCHOOL_YEAR, monday)
+        val count = repository.markDayPresent(monday, monday.atTime(23, 59))
+        assertEquals(lessons.size - 1, count)
+
+        val records = repository.state.value.attendance.filter { it.date == monday.toString() }
+        assertEquals(AttendanceStatus.ABSENT, AttendanceEngine.recordFor(records, monday, absent)?.status)
+        assertTrue(records.any { it.status == AttendanceStatus.PRESENT })
+
+        val after = AttendanceEngine.summary(repository.state.value, null, AttendanceScope.SCHOOL_YEAR, monday)
+        assertEquals(before.missed, after.missed)
+        assertEquals(before.totalLessons, after.totalLessons)
+
+        assertEquals(0, repository.markDayPresent(monday, monday.atTime(23, 59)))
+    }
+
+    @Test
+    fun `czech calendar loads offline holidays and keeps manual ones`() = runBlocking {
+        repository.importState(DemoData.create(LocalDate.of(2026, 12, 18)))
+        repository.addHoliday(Holiday("Můj den volna", "2026-10-05", "2026-10-05"))
+
+        repository.applyCzechCalendar("JHM")
+        var state = repository.state.value
+        assertEquals("JHM", state.settings.region)
+        assertTrue(state.holidays.any { it.name == "Můj den volna" && it.source.isEmpty() })
+        assertTrue(state.holidays.any { it.name == "Vánoční prázdniny" })
+        assertTrue(state.holidays.any { it.name == "Letní prázdniny" })
+        val spring = state.holidays.first { it.name.startsWith("Jarní prázdniny") }
+        assertEquals("2027-02-22", spring.from)
+        assertEquals(CzechCalendar.SOURCE, spring.source)
+
+        repository.applyCzechCalendar("MSK")
+        state = repository.state.value
+        assertEquals("MSK", state.settings.region)
+        assertEquals("2027-02-15", state.holidays.first { it.name.startsWith("Jarní prázdniny") }.from)
+        assertEquals(1, state.holidays.count { it.name == "Můj den volna" })
+
+        val second = AppRepository(db)
+        second.load()
+        assertEquals("MSK", second.state.value.settings.region)
+        assertTrue(second.state.value.holidays.any { it.name.startsWith("Jarní prázdniny") })
+    }
+
 }

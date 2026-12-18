@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Button
@@ -49,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,13 +73,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.AttendanceScope
+import cz.skolnicek.app.data.model.CzechCalendar
 import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.ConfirmDialog
+import cz.skolnicek.app.ui.components.tabular
 import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -89,6 +96,20 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importBackup)
+    }
+    val attendance = state.settings.attendance
+    var attendanceEnabled by remember(attendance.enabled) { mutableStateOf(attendance.enabled) }
+    var attendanceScope by remember(attendance.scope) { mutableStateOf(attendance.scope) }
+    var attendanceThreshold by remember(attendance.thresholdPercent) {
+        mutableStateOf(attendance.thresholdPercent.toString())
+    }
+    fun finish() {
+        viewModel.saveAttendanceSettings(
+            enabled = attendanceEnabled,
+            scope = attendanceScope,
+            threshold = attendanceThreshold.toIntOrNull() ?: attendance.thresholdPercent,
+        )
+        viewModel.completeOnboarding()
     }
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbar.showSnackbar(it) }
@@ -110,7 +131,7 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.completeOnboarding() }) {
+                    TextButton(onClick = { finish() }) {
                         Text("Přeskočit")
                     }
                 }
@@ -130,12 +151,26 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         when (current) {
-                            0 -> WelcomeStep(ui, viewModel)
-                            1 -> StartStep(ui, viewModel, onImport = { importLauncher.launch(arrayOf("*/*")) }, onReset = { resetOpen = true })
-                            else -> SchoolYearStep(ui, viewModel, onEdit = { schoolOpen = true })
+                            0 -> AppearanceStep(ui, viewModel)
+                            1 -> SchoolStep(
+                                ui = ui,
+                                viewModel = viewModel,
+                                onEditBells = { schoolOpen = true },
+                                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                                onReset = { resetOpen = true },
+                            )
+                            else -> AttendanceStep(
+                                enabled = attendanceEnabled,
+                                scope = attendanceScope,
+                                threshold = attendanceThreshold,
+                                onEnabledChange = { attendanceEnabled = it },
+                                onScopeChange = { attendanceScope = it },
+                                onThresholdChange = { attendanceThreshold = it },
+                                summary = summaryText(ui, attendanceEnabled, attendanceScope, attendanceThreshold),
+                            )
                         }
                     }
                 }
@@ -146,7 +181,7 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = {
-                            if (step < 2) step++ else viewModel.completeOnboarding()
+                            if (step < 2) step++ else finish()
                         },
                     ) {
                         Text(if (step < 2) "Pokračovat" else "Hotovo")
@@ -205,9 +240,20 @@ private fun StepDots(step: Int) {
     }
 }
 
+private fun summaryText(
+    ui: UiState,
+    enabled: Boolean,
+    scope: AttendanceScope,
+    threshold: String,
+): String {
+    if (!enabled) return "Sledování absence zůstane vypnuté. Můžeš ho zapnout kdykoli v Nastavení."
+    val value = threshold.toIntOrNull()?.coerceIn(0, 100) ?: ui.state.settings.attendance.thresholdPercent
+    return "${scope.label} · upozornění nad $value %. Vše se počítá z reálného rozvrhu."
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WelcomeStep(ui: UiState, viewModel: MainViewModel) {
+private fun AppearanceStep(ui: UiState, viewModel: MainViewModel) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -248,18 +294,17 @@ private fun WelcomeStep(ui: UiState, viewModel: MainViewModel) {
             Spacer(Modifier.height(16.dp))
             Text("Vítej ve Školníčku", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Rozvrh, suplování, písemky, známky, domácí úkoly i docházka na jednom místě. Všechno funguje offline a data zůstávají v tvém zařízení.",
+                "Nejdřív si sladíme vzhled. Rozvrh, známky, písemky i docházka pak budou vypadat přesně podle tebe.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
     }
-    Spacer(Modifier.height(14.dp))
     OnboardingCard {
-        Text("Vzhled", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("Krok 1 · Vzhled", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "Vyber si světlý, tmavý nebo systémový režim. Na Androidu 12+ se barvy převezmou z tapety.",
+            "Vyber světlý, tmavý nebo systémový režim. Na Androidu 12+ se barvy převezmou z tapety.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -305,70 +350,80 @@ private fun WelcomeStep(ui: UiState, viewModel: MainViewModel) {
             }
         }
     }
-    OnboardingCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Text("Upozornění", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        }
-        Text(
-            "Připomeneme hodinu podle tvého předstihu a písemku dvakrát: o víkendu a den předem. Dorazí i při zavřené aplikaci.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        FilledTonalButton(
-            onClick = { viewModel.requestNotificationPermission?.invoke() },
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("Povolit upozornění")
-        }
-        Text(
-            "Na Androidu 13 a novějším se oprávnění zobrazí jako systémový dialog. Kdykoli ho můžeš změnit v Nastavení.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
 }
 
 @Composable
-private fun StartStep(
+private fun SchoolStep(
     ui: UiState,
     viewModel: MainViewModel,
+    onEditBells: () -> Unit,
     onImport: () -> Unit,
     onReset: () -> Unit,
 ) {
-    Text("Začni podle sebe", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    val settings = ui.state.settings
+    Text("Krok 2 · Zvonění, rozvrh a oblast", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     Text(
-        "Můžeš si nejdřív prohlédnout vzorový rozvrh, naimportovat zálohu z jiného zařízení, nebo začít úplně čistě.",
+        "Nastav časy hodin včetně nulté H0, vyber vzorový rozvrh a urči kraj, ze kterého se načtou svátky a prázdniny.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 6.dp),
     )
     OnboardingCard {
-        Button(onClick = { viewModel.seedDemo() }, modifier = Modifier.fillMaxWidth()) {
+        Text("Zvonění", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            SchoolPeriods.label(settings),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        settings.bells.sortedBy { it.slot }.take(5).forEach { bell ->
+            Text(
+                "H${bell.slot} · ${bell.start}–${bell.end}",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text(
+            "… a další hodiny. Každá hodina nebo praktikum může mít vlastní čas.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        FilledTonalButton(onClick = onEditBells, modifier = Modifier.padding(top = 8.dp)) {
+            Text("Upravit školní rok a zvonění")
+        }
+        FilledTonalButton(
+            onClick = { viewModel.requestNotificationPermission?.invoke() },
+            modifier = Modifier.padding(top = 6.dp),
+        ) {
+            Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Povolit upozornění")
+        }
+    }
+    OnboardingCard {
+        Text("Základní rozvrh", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Můžeš začít se vzorovým rozvrhem, naimportovat JSON zálohu, nebo začít úplně čistě.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = { viewModel.seedDemo() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Icon(Icons.Rounded.School, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Načíst vzorová data")
         }
-        FilledTonalButton(onClick = onImport, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        FilledTonalButton(onClick = onImport, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Icon(Icons.Rounded.Backup, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Importovat JSON zálohu")
         }
-        OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Začít s čistým rozvrhem")
         }
         if (ui.demoPresent) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 10.dp),
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text("Vzorová data jsou připravená k prohlédnutí.", style = MaterialTheme.typography.bodySmall)
@@ -376,66 +431,103 @@ private fun StartStep(
         }
     }
     OnboardingCard {
-        Text("Synchronizace se SyncUpem", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("Oblast v ČR", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "Po dokončení průvodce otevři Nastavení → Synchronizace zařízení a vyber JSON soubor ve složce SyncUp. " +
-                "Změny se pak zapisují automaticky a novější verze z jiného zařízení se načtou.",
+            "Vyber kraj. Aplikace předvyplní státní svátky a školní prázdniny včetně jarních prázdnin podle turnusu. " +
+                "Data se uloží offline a každý den můžeš ručně upravit.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CzechCalendar.regions.forEach { region ->
+                FilterChip(
+                    selected = settings.region == region.id,
+                    onClick = { viewModel.applyCzechCalendar(region.id) },
+                    label = { Text(region.label) },
+                )
+            }
+        }
+        if (settings.region.isNotBlank()) {
+            Text(
+                "Načteno pro ${CzechCalendar.regionLabel(settings.region)}. Termíny můžeš kdykoli změnit v Nastavení.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun SchoolYearStep(ui: UiState, viewModel: MainViewModel, onEdit: () -> Unit) {
-    val settings = ui.state.settings
-    Text("Školní rok a zvonění", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+private fun AttendanceStep(
+    enabled: Boolean,
+    scope: AttendanceScope,
+    threshold: String,
+    onEnabledChange: (Boolean) -> Unit,
+    onScopeChange: (AttendanceScope) -> Unit,
+    onThresholdChange: (String) -> Unit,
+    summary: String,
+) {
+    Text("Krok 3 · Sledování absence", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     Text(
-        "Zkontroluj školní rok, pololetí a časy zvonění. Nultá hodina H0 je dostupná stejně jako ostatní hodiny.",
+        "Volitelné. Když sledování zapneš, aplikace bude počítat odučené hodiny, absence i pozdní příchody přímo z rozvrhu.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 6.dp),
     )
     OnboardingCard {
-        Text(SchoolPeriods.label(settings), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Konec školního roku: ${settings.schoolYearEnd} · konec 1. pololetí: ${settings.semesterBreak}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            "Pololetí",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(1, 2).forEach { semester ->
-                FilterChip(
-                    selected = settings.semester == semester,
-                    onClick = { viewModel.switchSemester(semester) },
-                    label = { Text("$semester. pololetí") },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Sledovat absenci", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Vypnuté sledování nezmění rozvrh ani známky.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Switch(checked = enabled, onCheckedChange = onEnabledChange)
         }
-        FilledTonalButton(onClick = onEdit, modifier = Modifier.padding(top = 10.dp)) {
-            Text("Upravit školní rok a zvonění")
-        }
-    }
-    OnboardingCard {
-        Text("Zvonění", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        settings.bells.sortedBy { it.slot }.take(4).forEach { bell ->
+        if (enabled) {
+            Text("Období", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AttendanceScope.entries.forEach { option ->
+                    FilterChip(
+                        selected = scope == option,
+                        onClick = { onScopeChange(option) },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = threshold,
+                onValueChange = { onThresholdChange(it.filter(Char::isDigit).take(3)) },
+                label = { Text("Práh absence v %") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
             Text(
-                "H${bell.slot} · ${bell.start}–${bell.end}",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 2.dp),
+                "Práh slouží jen k upozornění. Do průměru známek absence nevstupuje.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         Text(
-            "… a další hodiny v Nastavení. Každá hodina nebo praktikum může mít vlastní čas.",
-            style = MaterialTheme.typography.labelSmall,
+            summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    OnboardingCard {
+        Text("Připraveno", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Průvodce můžeš kdykoli spustit znovu v Nastavení → O aplikaci. Všechna data zůstávají v tomto zařízení.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
