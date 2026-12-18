@@ -38,10 +38,20 @@ class OrionMetadataTest {
 
     @Test
     fun releaseNotesMatchVersionAndAsset() {
-        val notes = rootFile("RELEASE_NOTES_1.0.4.md").readText()
-        assertTrue(notes.contains("skolnicek-1.0.4.apk"))
+        val notes = rootFile("RELEASE_NOTES_1.0.5.md").readText()
+        assertTrue(notes.contains("skolnicek-1.0.5.apk"))
         assertTrue(notes.contains("cz.skolnicek.app"))
-        assertTrue(notes.contains("v1.0.4"))
+        assertTrue(notes.contains("v1.0.5"))
+        assertTrue(notes.contains("Mimoškolní"))
+        assertTrue(notes.contains("Celý den přítomen"))
+        assertTrue(notes.contains("prázdnin"))
+    }
+
+    @Test
+    fun buildFileUsesVersion105() {
+        val build = rootFile("app/build.gradle.kts").readText()
+        assertTrue(build.contains("versionCode = 6"))
+        assertTrue(build.contains("versionName = \"1.0.5\""))
     }
 
     private fun JsonObject.string(key: String): String = this[key]!!.jsonPrimitive.content

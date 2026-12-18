@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.AttendanceDay
@@ -104,6 +105,7 @@ fun AttendanceHeatmap(
     today: LocalDate = LocalDate.now(),
     days: Int = 30,
     columns: Int = 6,
+    cellSize: Dp = 42.dp,
     modifier: Modifier = Modifier,
 ) {
     val cells = remember(state.currentAttendance, state.schedule, state.exceptions, state.holidays, subjectId, today, days) {
@@ -120,7 +122,7 @@ fun AttendanceHeatmap(
         cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { day ->
-                    HeatmapCell(day = day, onClick = { selected = day })
+                    HeatmapCell(day = day, cellSize = cellSize, onClick = { selected = day })
                 }
             }
         }
@@ -137,7 +139,7 @@ fun AttendanceHeatmap(
 }
 
 @Composable
-private fun HeatmapCell(day: AttendanceDay, onClick: () -> Unit) {
+private fun HeatmapCell(day: AttendanceDay, cellSize: Dp, onClick: () -> Unit) {
     val (container, content, icon) = when (day.status) {
         AttendanceDayStatus.OK -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Icons.Rounded.Check)
         AttendanceDayStatus.ABSENT -> Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Rounded.EventBusy)
@@ -147,7 +149,7 @@ private fun HeatmapCell(day: AttendanceDay, onClick: () -> Unit) {
     }
     Surface(
         modifier = Modifier
-            .size(42.dp)
+            .size(cellSize)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = container,
@@ -281,12 +283,14 @@ private fun AttendanceFooterButton(
 
 
 private fun AttendanceStatus.shortLabel(): String = when (this) {
+    AttendanceStatus.PRESENT -> "Přítomen"
     AttendanceStatus.LATE -> "Pozdní"
     AttendanceStatus.ABSENT -> "Absence"
     AttendanceStatus.EARLY -> "Brzký"
 }
 
 private fun AttendanceStatus.icon(): ImageVector = when (this) {
+    AttendanceStatus.PRESENT -> Icons.Rounded.Check
     AttendanceStatus.LATE -> Icons.Rounded.Schedule
     AttendanceStatus.ABSENT -> Icons.Rounded.EventBusy
     AttendanceStatus.EARLY -> Icons.AutoMirrored.Rounded.ExitToApp

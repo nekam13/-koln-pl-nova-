@@ -108,6 +108,7 @@ object AttendanceEngine {
                 AttendanceStatus.ABSENT -> missed++
                 AttendanceStatus.LATE -> late++
                 AttendanceStatus.EARLY -> early++
+                AttendanceStatus.PRESENT -> Unit
             }
         }
         val percent = if (occurrences.isEmpty()) 0.0 else missed * 100.0 / occurrences.size
@@ -166,6 +167,7 @@ object AttendanceEngine {
                 AttendanceStatus.ABSENT -> missed++
                 AttendanceStatus.LATE -> late++
                 AttendanceStatus.EARLY -> early++
+                AttendanceStatus.PRESENT -> Unit
             }
         }
         val status = when {

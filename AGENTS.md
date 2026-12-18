@@ -23,7 +23,10 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Vzorová data jsou označená v tabulce `demo_markers`. `clearDemoData()` smaže jen označené položky a ponechá uživatelská data. Zvonění se do markerů počítá, ale `demoPresent` se podle něj nevyhodnocuje.
 - Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`.
 - Známky, písemky a domácí úkoly nesou `periodId` (`2025/2026-1`). Obrazovky a průměry používají `currentGrades` / `currentExams` / `currentHomework`; starší pololetí zůstávají v `grades` / `exams` / `homework` jako archiv.
-- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 4 s migracemi 1→2 (`periodId`, školní rok), 2→3 (`homework`) a 3→4 (`attendance`, `report_grades`, poznámka ke známce, nastavení docházky); staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
+- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 5 s migracemi 1→2 (`periodId`, školní rok), 2→3 (`homework`), 3→4 (`attendance`, `report_grades`, poznámka ke známce, nastavení docházky) a 4→5 (`activities`, kraj v `app_meta`, zdroj volna); staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
+- Mimoškolní aktivity jsou jen v `activities` a `ScheduleEngine.activitiesForDate`; nikdy nevstupují do `lessonsForDate`, `AttendanceEngine` ani do odučených hodin.
+- `AttendanceStatus.PRESENT` je potvrzená přítomnost. `markDayPresent()` doplní PRESENT jen do hodin, které už skončily a nemají žádný záznam; existující ABSENT/LATE/EARLY nepřepisuje.
+- `CzechCalendar` je offline zdroj svátků a prázdnin. `applyCzechCalendar(region)` nahradí jen záznamy se `source == CzechCalendar.SOURCE`; ruční volno (`source == ""`) zůstává. Jarní prázdniny se řídí turnusem kraje a rotačním pořadím podle roku.
 - Docházka se počítá z `ScheduleEngine.lessonsForDate`, takže respektuje volno, suplování, praktika i odpadlé hodiny. Plánovaná absence v budoucnosti se do procenta nezapočítá, ale zobrazí se jako `planned`. Budoucí rychlé označení v rozvrhu se ukládá jako plánovaná absence.
 - Nový školní rok archivuje známky a písemky. Předměty, na které archiv odkazuje, zůstávají i při volbě „nepřenášet předměty“.
 - Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
@@ -36,16 +39,19 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Tonální plochy (`surfaceContainer*`), žádné `OutlinedCard`/`BorderStroke`; primární akce jako `FilledTonalButton` nebo ExtendedFAB.
 - Přístupnost: každé ikonové tlačítko má `contentDescription`.
 - Obrazovky: `Rozvrh`, `Písemky`, `Předměty`, `Nastavení` ve `NavigationBar`; na širokých displejích `NavigationRail`. Detail předmětu je součást obrazovky Předměty (na tabletu dvousloupcově).
+- `ExpandableFabMenu` je na Rozvrhu (hodina + aktivita), Předmětech (známka + absence) a Písemkách. Na Předmětech je `Přidat předmět` až pod seznamem, ne ve FAB.
+- Předměty mají `HorizontalPager` s kartou Vývoj známek a Přehled absence (jen při zapnuté docházce) a viditelnými tečkami. Aktuální hodina v rozvrhu má tonální okraj a popisek „Právě probíhá“; docházku lze zadat až po jejím konci.
+- Onboarding má tři kroky: Vzhled → Zvonění/rozvrh/oblast → Sledování absence. Musí jít znovu spustit z Nastavení.
 - Expresivní vrstva: `PageHeader` má gradientní hero s dekorativními `MaterialShapes`, `expressiveShape(seed)` vybírá stabilní tvar pro předměty, kalendář, statistiky a ikony. Neměň náhodně tvary ani barvy mimo hash předmětu.
 - Screenshoty se generují testem `ScreenshotTest` do `app/build/screenshots` a kopírují na stejné cesty `assets/screenshots/`; obrazovka Předměty je `03-predmety.png`, onboarding `05-uvitani.png`.
 
 ## Testy
 
-`app/src/test` obsahuje JVM testy, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
+`app/src/test` obsahuje 121 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
 
 ## Release a Orion Store
 
-- Release tag `v1.0.4`, asset `skolnicek-1.0.4.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Release tag `v1.0.5`, asset `skolnicek-1.0.5.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
 - APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

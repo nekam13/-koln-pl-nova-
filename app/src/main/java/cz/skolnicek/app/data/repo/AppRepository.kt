@@ -1,6 +1,7 @@
 package cz.skolnicek.app.data.repo
 
 import androidx.room.withTransaction
+import cz.skolnicek.app.data.db.ActivityEntity
 import cz.skolnicek.app.data.db.AppDatabase
 import cz.skolnicek.app.data.db.AttendanceEntity
 import cz.skolnicek.app.data.db.BellEntity
@@ -15,12 +16,16 @@ import cz.skolnicek.app.data.db.LessonEntity
 import cz.skolnicek.app.data.db.MetaEntity
 import cz.skolnicek.app.data.db.ReportGradeEntity
 import cz.skolnicek.app.data.db.SubjectEntity
+import cz.skolnicek.app.data.model.Activity
+import cz.skolnicek.app.data.model.ActivityIcon
 import cz.skolnicek.app.data.model.AppSettings
 import cz.skolnicek.app.data.model.AttendanceRecord
+import cz.skolnicek.app.data.model.AttendanceEngine
 import cz.skolnicek.app.data.model.AttendanceSettings
 import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.Bell
+import cz.skolnicek.app.data.model.CzechCalendar
 import cz.skolnicek.app.data.model.DayException
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Exam
@@ -41,6 +46,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -279,6 +285,23 @@ class AppRepository(private val db: AppDatabase) {
         state.copy(homework = state.homework.filterNot { it.id == homeworkId })
     }
 
+    // ------------------------------------------------------------------ aktivity
+
+    suspend fun saveActivity(activity: Activity) = update { state ->
+        val exists = state.activities.any { it.id == activity.id }
+        state.copy(
+            activities = if (exists) {
+                state.activities.map { if (it.id == activity.id) activity else it }
+            } else {
+                state.activities + activity
+            },
+        )
+    }
+
+    suspend fun deleteActivity(activityId: String) = update { state ->
+        state.copy(activities = state.activities.filterNot { it.id == activityId })
+    }
+
     // ------------------------------------------------------------------ známky
 
     suspend fun saveGrade(grade: Grade) = update { state ->
@@ -359,6 +382,37 @@ class AppRepository(private val db: AppDatabase) {
     }
 
     /**
+     * Potvrdí přítomnost ve všech dosud nevyplněných hodinách, které už skončily.
+     * Existující absence, pozdní příchody ani brzké odchody se nepřepisují.
+     * Vrací počet nově potvrzených hodin.
+     */
+    suspend fun markDayPresent(date: LocalDate, now: LocalDateTime = LocalDateTime.now()): Int {
+        var created = 0
+        update { state ->
+            val ended = ScheduleEngine.lessonsForDate(state, date)
+                .filter { !it.dropped && AttendanceEngine.hasEnded(date, it.end, now) }
+            val missing = ended.filter { AttendanceEngine.recordFor(state.attendance, date, it) == null }
+            if (missing.isEmpty()) return@update state
+            created = missing.size
+            state.copy(
+                attendance = state.attendance + missing.map { lesson ->
+                    AttendanceRecord(
+                        id = UUID.randomUUID().toString(),
+                        date = date.toString(),
+                        subjectId = lesson.subjectId,
+                        lessonId = lesson.sourceId,
+                        slot = lesson.slot,
+                        status = AttendanceStatus.PRESENT,
+                        planned = false,
+                        schoolYear = state.settings.schoolYear,
+                    )
+                },
+            )
+        }
+        return created
+    }
+
+    /**
      * Naplánuje absenci na rozsah dní. Pokud je zadaný předmět nebo hodina,
      * vytvoří záznam jen pro odpovídající reálné hodiny v rozvrhu.
      */
@@ -428,7 +482,23 @@ class AppRepository(private val db: AppDatabase) {
     // ------------------------------------------------------------------ volno
 
     suspend fun addHoliday(holiday: Holiday) = update { state ->
-        state.copy(holidays = state.holidays + holiday)
+        state.copy(holidays = state.holidays + holiday.copy(source = ""))
+    }
+
+    /**
+     * Načte státní svátky a školní prázdniny pro zvolený kraj a školní rok.
+     * Ručně zadané volno zůstává, dřívější data z kalendáře se nahradí.
+     */
+    suspend fun applyCzechCalendar(regionId: String, schoolYearEnd: String? = null): AppState? = update { state ->
+        val end = schoolYearEnd ?: state.settings.schoolYearEnd
+        val generated = CzechCalendar.holidaysForSchoolYear(end, regionId)
+        val manual = state.holidays.filter { it.source != CzechCalendar.SOURCE }
+        state.copy(
+            settings = state.settings.copy(region = regionId),
+            holidays = (manual + generated)
+                .distinctBy { "${it.name}|${it.from}|${it.to}" }
+                .sortedWith(compareBy({ it.from }, { it.to }, { it.name })),
+        )
     }
 
     suspend fun deleteHoliday(holiday: Holiday) = update { state ->
@@ -495,7 +565,11 @@ class AppRepository(private val db: AppDatabase) {
         current.copy(
             subjects = subjects,
             schedule = if (carrySubjects && carrySchedule) current.schedule else emptyList(),
-            holidays = emptyList(),
+            holidays = if (settings.region.isNotBlank()) {
+                CzechCalendar.holidaysForSchoolYear(settings.schoolYearEnd, settings.region)
+            } else {
+                emptyList()
+            },
             exceptions = emptyList(),
             homework = emptyList(),
             settings = settings,
@@ -565,6 +639,7 @@ class AppRepository(private val db: AppDatabase) {
                 homework = current.homework.filterNot { "homework:${it.id}" in markers || it.subjectId in removedSubjects },
                 attendance = current.attendance.filterNot { "attendance:${it.id}" in markers || it.subjectId in removedSubjects },
                 reportGrades = current.reportGrades.filterNot { "report:${it.id}" in markers || it.subjectId in removedSubjects },
+                activities = current.activities.filterNot { "activity:${it.id}" in markers },
                 holidays = current.holidays.filterNot { holidayKey(it) in markers },
                 exceptions = current.exceptions.mapNotNull { exception ->
                     val kept = exception.lessons.filterNot { change ->
@@ -689,6 +764,7 @@ class AppRepository(private val db: AppDatabase) {
         state.homework.forEach { add("homework:${it.id}") }
         state.attendance.forEach { add("attendance:${it.id}") }
         state.reportGrades.forEach { add("report:${it.id}") }
+        state.activities.forEach { add("activity:${it.id}") }
         state.holidays.forEach { add(holidayKey(it)) }
         state.exceptions.forEach { exception ->
             exception.lessons.forEach { add(changeKey(exception.date, it)) }
@@ -747,12 +823,26 @@ class AppRepository(private val db: AppDatabase) {
             subjects = subjects,
             schedule = lessons,
             exceptions = exceptions,
-            holidays = dao.holidays().map { Holiday(it.name, it.from, it.to) },
+            holidays = dao.holidays().map { Holiday(it.name, it.from, it.to, it.source) },
             grades = grades,
             exams = exams,
             homework = homework,
             attendance = attendance,
             reportGrades = reportGrades,
+            activities = dao.activities().map {
+                Activity(
+                    id = it.id,
+                    name = it.name,
+                    weekday = it.weekday,
+                    start = it.start,
+                    end = it.end,
+                    place = it.place,
+                    note = it.note,
+                    color = it.color,
+                    icon = runCatching { ActivityIcon.valueOf(it.icon) }.getOrDefault(ActivityIcon.SPORT),
+                    date = it.date,
+                )
+            },
             settings = AppSettings(
                 schoolYearEnd = meta.schoolYearEnd,
                 schoolYear = meta.schoolYear,
@@ -770,6 +860,7 @@ class AppRepository(private val db: AppDatabase) {
                         .getOrDefault(cz.skolnicek.app.data.model.AttendanceScope.SEMESTER),
                     thresholdPercent = meta.attendanceThreshold.coerceIn(0, 100),
                 ),
+                region = meta.region,
             ),
             updatedAt = meta.updatedAt,
             revision = meta.revision,
@@ -788,6 +879,7 @@ class AppRepository(private val db: AppDatabase) {
             dao.clearHomework()
             dao.clearAttendance()
             dao.clearReportGrades()
+            dao.clearActivities()
             dao.clearBells()
             dao.clearDemoMarkers()
 
@@ -825,7 +917,13 @@ class AppRepository(private val db: AppDatabase) {
             )
             dao.insertHolidays(
                 state.holidays.mapIndexed { index, holiday ->
-                    HolidayEntity(name = holiday.name, from = holiday.from, to = holiday.to, position = index)
+                    HolidayEntity(
+                        name = holiday.name,
+                        from = holiday.from,
+                        to = holiday.to,
+                        position = index,
+                        source = holiday.source,
+                    )
                 },
             )
             dao.insertGrades(
@@ -863,6 +961,23 @@ class AppRepository(private val db: AppDatabase) {
                     ReportGradeEntity(it.id, it.subjectId, it.semester, it.value, it.note, it.schoolYear)
                 },
             )
+            dao.insertActivities(
+                state.activities.mapIndexed { index, activity ->
+                    ActivityEntity(
+                        id = activity.id,
+                        name = activity.name,
+                        weekday = activity.weekday,
+                        start = activity.start,
+                        end = activity.end,
+                        place = activity.place,
+                        note = activity.note,
+                        color = activity.color,
+                        icon = activity.icon.name,
+                        date = activity.date,
+                        position = index,
+                    )
+                },
+            )
             dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
             dao.insertMeta(
                 MetaEntity(
@@ -877,6 +992,7 @@ class AppRepository(private val db: AppDatabase) {
                     attendanceEnabled = state.settings.attendance.enabled,
                     attendanceScope = state.settings.attendance.scope.name,
                     attendanceThreshold = state.settings.attendance.thresholdPercent,
+                    region = state.settings.region,
                     updatedAt = state.updatedAt,
                     revision = state.revision,
                 ),

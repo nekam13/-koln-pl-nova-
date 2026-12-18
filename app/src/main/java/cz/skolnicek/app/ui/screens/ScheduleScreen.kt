@@ -26,9 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,11 +43,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.Activity
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.AttendanceEngine
 import cz.skolnicek.app.data.model.AttendanceStatus
@@ -55,12 +61,15 @@ import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.ScheduleGreeting
 import cz.skolnicek.app.ui.UiState
+import cz.skolnicek.app.ui.components.ActivityCard
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DragContainer
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
+import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.HomeworkCard
 import cz.skolnicek.app.ui.components.LessonCard
 import cz.skolnicek.app.ui.components.PageHeader
@@ -68,6 +77,7 @@ import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.SectionTitle
 import cz.skolnicek.app.ui.components.StatTile
 import cz.skolnicek.app.ui.components.Tag
+import cz.skolnicek.app.ui.dialogs.ActivityDialog
 import cz.skolnicek.app.ui.dialogs.ExamDialog
 import cz.skolnicek.app.ui.dialogs.GradeDialog
 import cz.skolnicek.app.ui.dialogs.HomeworkDialog
@@ -111,6 +121,10 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
     var homeworkOpen by remember { mutableStateOf(false) }
     var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
     var homeworkToDelete by remember { mutableStateOf<Homework?>(null) }
+    var activityOpen by remember { mutableStateOf(false) }
+    var activityBeingEdited by remember { mutableStateOf<Activity?>(null) }
+    var activityToDelete by remember { mutableStateOf<Activity?>(null) }
+    var fabExpanded by rememberSaveable { mutableStateOf(false) }
 
     val lessonsToday = remember(state, date) {
         ScheduleEngine.scheduleForDate(state, date).lessons.count { !it.dropped }
@@ -166,6 +180,15 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                     editorOpen = true
                 },
                 onAddSubject = { subjectOpen = true },
+                onAddActivity = {
+                    activityBeingEdited = null
+                    activityOpen = true
+                },
+                onOpenActivity = {
+                    activityBeingEdited = it
+                    activityOpen = true
+                },
+                onMarkDayPresent = { viewModel.markDayPresent(dayDate) },
                 onShowNormal = viewModel::showNormalSchedule,
                 onAddHomework = {
                     homeworkBeingEdited = null
@@ -183,6 +206,32 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            ExpandableFabMenu(
+                expanded = fabExpanded,
+                onExpandedChange = { fabExpanded = it },
+                contentDescription = "Přidat hodinu nebo aktivitu",
+                actions = listOf(
+                    FabMenuAction(
+                        label = "Přidat hodinu",
+                        icon = Icons.Rounded.Schedule,
+                        onClick = {
+                            editorLesson = null
+                            editorNew = true
+                            editorOpen = true
+                        },
+                    ),
+                    FabMenuAction(
+                        label = "Přidat aktivitu / kroužek",
+                        icon = Icons.Rounded.Groups,
+                        onClick = {
+                            activityBeingEdited = null
+                            activityOpen = true
+                        },
+                    ),
+                ),
+            )
+        },
     ) { inner ->
         DragContainer(dragState, Modifier.fillMaxSize().padding(inner)) {
             if (wide) {
@@ -229,7 +278,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().testTag("schedule-list"),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -382,6 +431,38 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
             },
         )
     }
+
+    if (activityOpen) {
+        ActivityDialog(
+            activity = activityBeingEdited,
+            defaultDate = date,
+            onDismiss = { activityOpen = false },
+            onSave = {
+                viewModel.saveActivity(it)
+                activityOpen = false
+            },
+            onDelete = activityBeingEdited?.let { item ->
+                {
+                    activityToDelete = item
+                    activityOpen = false
+                }
+            },
+        )
+    }
+
+    activityToDelete?.let { item ->
+        ConfirmDialog(
+            title = "Smazat aktivitu?",
+            text = "Aktivita „${item.name}“ bude odstraněna z rozvrhu. Školní výuka ani docházka se nezmění.",
+            confirmLabel = "Smazat",
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteActivity(item)
+                activityToDelete = null
+            },
+            onDismiss = { activityToDelete = null },
+        )
+    }
 }
 
 @Composable
@@ -432,6 +513,9 @@ private fun DayContent(
     onDeleteExam: (Exam) -> Unit,
     onAddLesson: () -> Unit,
     onAddSubject: () -> Unit,
+    onAddActivity: () -> Unit,
+    onOpenActivity: (Activity) -> Unit,
+    onMarkDayPresent: () -> Unit,
     onShowNormal: () -> Unit,
     onAddHomework: () -> Unit,
     onEditHomework: (Homework) -> Unit,
@@ -456,19 +540,31 @@ private fun DayContent(
     val attached = remember(state, date) { ScheduleEngine.attachExams(state, date) }
     val attachedHomework = remember(state, date) { ScheduleEngine.attachHomework(state, date) }
     val homeworkToday = attachedHomework.map { it.homework }
+    val activities = remember(state, date) { ScheduleEngine.activitiesForDate(state, date) }
+    val activeLessons = lessons.filter { !it.dropped }
+    val today = now.toLocalDate()
+    val nowMinutes = now.hour * 60 + now.minute
+    val currentSourceId = if (date == today) {
+        groups.firstOrNull { group ->
+            val start = ScheduleEngine.minutesOfDay(group.lesson.start)
+            val end = ScheduleEngine.minutesOfDay(group.end)
+            !group.lesson.dropped && nowMinutes >= start && nowMinutes < end
+        }?.lesson?.sourceId
+    } else {
+        null
+    }
+    val allEnded = activeLessons.isNotEmpty() && activeLessons.all {
+        AttendanceEngine.hasEnded(date, it.end, now)
+    }
+    val dayConfirmed = attendanceEnabled && allEnded && activeLessons.all { lesson ->
+        AttendanceEngine.recordFor(state.currentAttendance, date, lesson) != null
+    }
+    var attendanceEditing by remember(date) { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(
             title = "Vyučování",
             trailing = if (lessons.isEmpty()) null else "${lessons.size} ${Czech.lessons(lessons.size)}",
-            action = {
-                IconButton(onClick = if (hasSubjects) onAddLesson else onAddSubject) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = if (hasSubjects) "Přidat hodinu" else "Přidat předmět",
-                    )
-                }
-            },
         )
         when {
             day.holiday != null && !normal -> SectionCard {
@@ -522,7 +618,8 @@ private fun DayContent(
                     }
                 }
                 val attendanceVisible = attendanceEnabled && !group.lesson.dropped &&
-                    AttendanceEngine.hasEnded(date, group.end, now)
+                    AttendanceEngine.hasEnded(date, group.end, now) &&
+                    (!dayConfirmed || attendanceEditing)
                 val attendanceHandler: ((AttendanceStatus?) -> Unit)? = if (attendanceVisible) {
                     { status -> onAttendance(group.lesson, status) }
                 } else {
@@ -540,8 +637,85 @@ private fun DayContent(
                         null
                     },
                     onAttendance = attendanceHandler,
+                    current = group.lesson.sourceId == currentSourceId,
                     onClick = { onOpenLesson(group.lesson) },
                 )
+            }
+        }
+        if (attendanceEnabled && allEnded) {
+            if (dayConfirmed && !attendanceEditing) {
+                SectionCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Docházka je potvrzená",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "Všechny hodiny dne mají zapsaný stav. Tlačítka jsou sbalená.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        TextButton(onClick = { attendanceEditing = true }) { Text("Upravit") }
+                    }
+                }
+            } else if (dayConfirmed) {
+                SectionCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Upravuješ docházku",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { attendanceEditing = false }) { Text("Hotovo") }
+                    }
+                }
+            } else {
+                SectionCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                    Text(
+                        "Výuka skončila",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        "Nemusíš procházet každou hodinu. Potvrď přítomnost jedním klepnutím – zapsané absence zůstanou.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    FilledTonalButton(
+                        onClick = onMarkDayPresent,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Celý den přítomen")
+                    }
+                }
+            }
+        }
+        if (activities.isNotEmpty()) {
+            SectionTitle(
+                title = "Kroužky a aktivity",
+                trailing = "${activities.size} ${Czech.activities(activities.size)}",
+                action = {
+                    IconButton(onClick = onAddActivity) {
+                        Icon(Icons.Rounded.Groups, contentDescription = "Přidat aktivitu")
+                    }
+                },
+            )
+            activities.forEach { activity ->
+                ActivityCard(activity = activity, onClick = { onOpenActivity(activity) })
             }
         }
         if (normal) {

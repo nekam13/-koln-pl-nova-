@@ -20,6 +20,8 @@ object Czech {
     fun exams(count: Int): String = plural(count, "písemka", "písemky", "písemek")
     fun homework(count: Int): String = plural(count, "domácí úkol", "domácí úkoly", "domácích úkolů")
     fun days(count: Int): String = plural(count, "den", "dny", "dní")
+    fun activities(count: Int): String = plural(count, "aktivita", "aktivity", "aktivit")
+    fun records(count: Int): String = plural(count, "záznam", "záznamy", "záznamů")
 
     fun timeAgo(timestamp: Long, now: Long = System.currentTimeMillis()): String {
         if (timestamp <= 0L) return "zatím nikdy"

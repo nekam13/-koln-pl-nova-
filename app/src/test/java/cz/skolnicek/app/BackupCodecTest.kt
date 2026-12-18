@@ -1,5 +1,7 @@
 package cz.skolnicek.app
 
+import cz.skolnicek.app.data.model.Activity
+import cz.skolnicek.app.data.model.ActivityIcon
 import cz.skolnicek.app.data.model.BackupCodec
 import cz.skolnicek.app.data.model.BackupValidation
 import cz.skolnicek.app.data.model.DemoData
@@ -143,4 +145,30 @@ class BackupCodecTest {
         assertTrue(!BackupCodec.isTime("7:05"))
         assertTrue(!BackupCodec.isTime("24:00"))
     }
+    @Test
+    fun `activity and region survive round trip`() {
+        val original = DemoData.create(LocalDate.of(2026, 3, 2)).let { state ->
+            state.copy(
+                settings = state.settings.copy(region = "JHM"),
+                activities = listOf(
+                    Activity(
+                        id = "act-1",
+                        name = "ZUŠ · klavír",
+                        weekday = 3,
+                        start = "15:00",
+                        end = "15:45",
+                        color = 280,
+                        icon = ActivityIcon.MUSIC,
+                    ),
+                ),
+            )
+        }
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+        assertEquals("JHM", decoded.settings.region)
+        assertEquals(1, decoded.activities.size)
+        assertEquals("ZUŠ · klavír", decoded.activities.single().name)
+        assertEquals(ActivityIcon.MUSIC, decoded.activities.single().icon)
+        assertTrue(BackupCodec.validateState(decoded).isEmpty())
+    }
+
 }

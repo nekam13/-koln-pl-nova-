@@ -19,11 +19,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HomeworkEntity::class,
         AttendanceEntity::class,
         ReportGradeEntity::class,
+        ActivityEntity::class,
         BellEntity::class,
         MetaEntity::class,
         DemoMarkerEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -76,9 +77,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_meta ADD COLUMN region TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE holidays ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `activities` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `weekday` INTEGER NOT NULL, " +
+                        "`start` TEXT NOT NULL, `end` TEXT NOT NULL, `place` TEXT NOT NULL, " +
+                        "`note` TEXT NOT NULL, `color` INTEGER NOT NULL, `icon` TEXT NOT NULL, " +
+                        "`date` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_activities_weekday` ON `activities` (`weekday`)")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "skolnicek.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

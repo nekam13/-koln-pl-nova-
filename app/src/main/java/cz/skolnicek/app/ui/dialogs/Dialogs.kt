@@ -2,16 +2,20 @@
 
 package cz.skolnicek.app.ui.dialogs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,8 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cz.skolnicek.app.data.model.Activity
+import cz.skolnicek.app.data.model.ActivityIcon
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.DemoData
@@ -60,6 +67,7 @@ import cz.skolnicek.app.data.model.ResolvedLesson
 import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.data.model.SuggestionEngine
 import cz.skolnicek.app.data.model.Subject
+import cz.skolnicek.app.data.model.SubjectColors
 import cz.skolnicek.app.ui.components.DateField
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.DragHandle
@@ -68,6 +76,7 @@ import cz.skolnicek.app.ui.components.DragKind
 import cz.skolnicek.app.ui.components.DropdownField
 import cz.skolnicek.app.ui.components.SmartSuggestionField
 import cz.skolnicek.app.ui.components.TimeField
+import cz.skolnicek.app.ui.components.vector
 import cz.skolnicek.app.ui.components.dropTarget
 import java.time.LocalDate
 import java.util.UUID
@@ -605,6 +614,177 @@ fun GradeDialog(
         },
     )
 }
+
+@Composable
+fun ActivityDialog(
+    activity: Activity?,
+    defaultDate: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: (Activity) -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var name by remember { mutableStateOf(activity?.name.orEmpty()) }
+    var weekly by remember { mutableStateOf(activity?.date.isNullOrBlank()) }
+    var weekday by remember { mutableStateOf(activity?.weekday ?: defaultDate.dayOfWeek.value) }
+    var date by remember { mutableStateOf(activity?.date?.takeIf { it.isNotBlank() } ?: defaultDate.toString()) }
+    var start by remember { mutableStateOf(activity?.start ?: "16:00") }
+    var end by remember { mutableStateOf(activity?.end ?: "17:00") }
+    var place by remember { mutableStateOf(activity?.place.orEmpty()) }
+    var note by remember { mutableStateOf(activity?.note.orEmpty()) }
+    var color by remember { mutableStateOf(activity?.color ?: 210) }
+    var icon by remember { mutableStateOf(activity?.icon ?: ActivityIcon.SPORT) }
+    val valid = name.isNotBlank() && start.isNotBlank() && end.isNotBlank() && start < end &&
+        (weekly || ScheduleEngine.parseDate(date) != null)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                if (activity == null) "Nová mimoškolní aktivita" else "Úprava aktivity",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Kroužky, ZUŠ, tréninky a další aktivity se zobrazí v rozvrhu dne. Do docházky do školy se nepočítají.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                label = { Text("Název aktivity") },
+                placeholder = { Text("Fotbal, ZUŠ – klavír, kroužek robotiky…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = weekly, onCheckedChange = { weekly = it })
+                Text("  Opakovat každý týden", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (weekly) {
+                Text("Den", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..7).forEach { day ->
+                        FilterChip(
+                            selected = weekday == day,
+                            onClick = { weekday = day },
+                            label = { Text(ScheduleEngine.shortDay(day)) },
+                        )
+                    }
+                }
+            } else {
+                DateField("Datum", date, { date = it })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimeField("Začátek", start, { start = it }, Modifier.weight(1f))
+                TimeField("Konec", end, { end = it }, Modifier.weight(1f))
+            }
+            OutlinedTextField(
+                value = place,
+                onValueChange = { place = it.take(60) },
+                label = { Text("Místo (volitelné)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(120) },
+                label = { Text("Poznámka (volitelné)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Ikona", style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ActivityIcon.entries.forEach { option ->
+                    FilterChip(
+                        selected = icon == option,
+                        onClick = { icon = option },
+                        label = { Text(option.label) },
+                        leadingIcon = {
+                            Icon(option.vector(), contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                    )
+                }
+            }
+            Text("Barva", style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                activityColors.forEach { (hue, label) ->
+                    FilterChip(
+                        selected = color == hue,
+                        onClick = { color = hue },
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(12.dp)
+                                        .background(Color(SubjectColors.hsl(hue, 0.55, 0.45)), CircleShape),
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text(label)
+                            }
+                        },
+                    )
+                }
+            }
+            if (!valid) {
+                Text(
+                    "Zkontroluj název a čas – začátek musí být před koncem.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Button(
+                onClick = {
+                    onSave(
+                        Activity(
+                            id = activity?.id ?: UUID.randomUUID().toString(),
+                            name = name.trim(),
+                            weekday = weekday.coerceIn(1, 7),
+                            start = start,
+                            end = end,
+                            place = place.trim(),
+                            note = note.trim(),
+                            color = color,
+                            icon = icon,
+                            date = if (weekly) "" else date,
+                        ),
+                    )
+                },
+                enabled = valid,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (activity == null) "Přidat aktivitu" else "Uložit aktivitu")
+            }
+            if (onDelete != null) {
+                OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                    Text("Smazat aktivitu", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+private val activityColors = listOf(
+    210 to "Modrá",
+    150 to "Zelená",
+    30 to "Oranžová",
+    280 to "Fialová",
+    340 to "Růžová",
+    100 to "Olivová",
+    0 to "Červená",
+    250 to "Indigo",
+)
 
 @Composable
 fun SubjectDialog(

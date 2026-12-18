@@ -9,8 +9,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.skolnicek.app.MainActivity
@@ -21,6 +25,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -57,10 +63,29 @@ class ScreenshotTest {
         }
         if (compose.onAllNodesWithText("Přeskočit").fetchSemanticsNodes().isNotEmpty()) {
             capture("05-uvitani")
+            compose.onNodeWithText("Pokračovat").performClick()
+            waitForText("Krok 2 · Zvonění, rozvrh a oblast")
+            compose.onNodeWithText("Moravskoslezský kraj").performScrollTo()
+            compose.waitForIdle()
+            capture("12-uvitani-oblast")
+            compose.onNodeWithText("Pokračovat").performClick()
+            waitForText("Krok 3 · Sledování absence")
+            capture("13-uvitani-absence")
             compose.onNodeWithText("Přeskočit").performClick()
         }
         waitForText("Tvůj rozvrh")
+        val friday = LocalDate.now().with(DayOfWeek.FRIDAY)
+        compose.onNodeWithTag("date:$friday").performClick()
+        compose.waitForIdle()
         capture("01-rozvrh")
+        compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(600)
+        capture("10-rozvrh-fab")
+        compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("schedule-list").performScrollToNode(hasText("Kroužek robotiky"))
+        compose.onNodeWithTag("schedule-list").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        capture("11-rozvrh-aktivity")
 
         compose.onNodeWithText("Písemky").performClick()
         waitForText("Čeká tě")
@@ -73,6 +98,10 @@ class ScreenshotTest {
         compose.onNodeWithText("Předměty").performClick()
         waitForText("Celkový vážený průměr")
         capture("03-predmety")
+        compose.onNodeWithTag("subjects-summary-pager").performTouchInput { swipeLeft() }
+        compose.mainClock.advanceTimeBy(800)
+        compose.waitForIdle()
+        capture("09-predmety-absence")
         compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(600)
         capture("08-fab-menu-predmety")
@@ -85,6 +114,13 @@ class ScreenshotTest {
         compose.onNodeWithText("Nastavení").performClick()
         waitForText("Synchronizace zařízení")
         capture("04-nastaveni")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Moravskoslezský kraj"))
+        compose.onNodeWithText("Moravskoslezský kraj").performClick()
+        waitForText("Aktualizovat pro Moravskoslezský kraj")
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.onNodeWithText("Jarní prázdniny", substring = true).performScrollTo()
+        compose.waitForIdle()
+        capture("14-nastaveni-oblast")
 
     }
 }
