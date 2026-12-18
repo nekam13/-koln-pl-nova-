@@ -65,6 +65,7 @@ import cz.skolnicek.app.ui.components.ActivityCard
 import cz.skolnicek.app.ui.components.CalendarStrip
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DragContainer
+import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
@@ -273,6 +274,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item { renderDay() }
+                        item { DailyQuoteFooter(state) }
                     }
                 }
             } else {
@@ -308,6 +310,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                         )
                     }
                     item { renderDay() }
+                    item { DailyQuoteFooter(state) }
                 }
             }
         }

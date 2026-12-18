@@ -70,6 +70,7 @@ import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.AttendanceHeatmap
 import cz.skolnicek.app.ui.components.AttendanceSummaryBlock
 import cz.skolnicek.app.ui.components.ConfirmDialog
+import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
 import cz.skolnicek.app.ui.components.ExpressiveBadge
@@ -408,6 +409,7 @@ private fun SubjectsOverview(
                     AddSubjectCard(onClick = onAddSubject)
                 }
             }
+            item { DailyQuoteFooter(state, Modifier.padding(end = 84.dp)) }
         }
 
         ExpandableFabMenu(
@@ -460,12 +462,6 @@ private fun OverallAverageCard(
                     "$gradeCount ${Czech.grades(gradeCount)} · $subjectCount ${Czech.subjects(subjectCount)}",
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Karty níže přetáhneš do strany.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
         }
@@ -647,12 +643,6 @@ private fun PagerDots(count: Int, current: Int) {
                     ),
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Přetáhni do strany",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

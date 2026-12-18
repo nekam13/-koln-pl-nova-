@@ -3,9 +3,11 @@
 package cz.skolnicek.app.ui.screens
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoDelete
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,11 +60,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -84,6 +91,7 @@ import cz.skolnicek.app.ui.components.AttendanceSummaryBlock
 import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
+import cz.skolnicek.app.ui.components.expressiveShape
 import cz.skolnicek.app.ui.components.Tag
 import cz.skolnicek.app.ui.components.tabular
 import cz.skolnicek.app.ui.dialogs.DefaultScheduleDialog
@@ -94,10 +102,21 @@ import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
 
+private enum class SettingsPage(val title: String, val subtitle: String) {
+    OVERVIEW("Nastavení", "Vše důležité na jednom místě."),
+    APPEARANCE("Vzhled a zvonění", "Motiv, akcent, zvuk zvonění a výchozí rozvrh."),
+    ATTENDANCE("Docházka a prázdniny", "Sledování absence, kraj a turnus jarních prázdnin."),
+    SYNC("Synchronizace a záloha", "SyncUp, párování a obnova dat."),
+    SCHOOL("Školní rok a aplikace", "Pololetí, nový rok a průvodce."),
+}
+
 @Composable
 fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     val state = ui.state
     val notifications = state.settings.notifications
+    var pageName by rememberSaveable { mutableStateOf(SettingsPage.OVERVIEW.name) }
+    val page = SettingsPage.entries.firstOrNull { it.name == pageName } ?: SettingsPage.OVERVIEW
+    BackHandler(enabled = page != SettingsPage.OVERVIEW) { pageName = SettingsPage.OVERVIEW.name }
 
     var holidayOpen by remember { mutableStateOf(false) }
     var schoolOpen by remember { mutableStateOf(false) }
@@ -168,13 +187,60 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            PageHeader(
-                title = "Nastavení",
-                eyebrow = "Podle tebe",
-                subtitle = "Tvá data zůstávají na tomto zařízení.",
-            )
+            if (page == SettingsPage.OVERVIEW) {
+                PageHeader(
+                    title = page.title,
+                    eyebrow = "Podle tebe",
+                    subtitle = "Tvá data zůstávají na tomto zařízení.",
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { pageName = SettingsPage.OVERVIEW.name }) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Zpět do nastavení",
+                        )
+                    }
+                    Column(Modifier.padding(start = 4.dp)) {
+                        Text(
+                            page.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            page.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
 
+        if (page == SettingsPage.OVERVIEW) {
+            item {
+                SettingsOverview(
+                    state = state,
+                    themeLabel = ui.settings.themeMode.label,
+                    syncLabel = ui.syncStatus.state.label,
+                    notificationsEnabled = notifications.enabled,
+                    attendanceEnabled = attendance.enabled,
+                    onOpen = { pageName = it.name },
+                    onToggleNotifications = {
+                        viewModel.setNotifications(
+                            it,
+                            notifications.lessonLead,
+                            notifications.testReminderHour,
+                        )
+                    },
+                    onToggleAttendance = {
+                        viewModel.saveAttendanceSettings(it, attendance.scope, attendance.thresholdPercent)
+                    },
+                )
+            }
+        }
+
+        if (page == SettingsPage.SYNC) {
         item {
             SectionCard {
                 CardTitle(
@@ -297,6 +363,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.APPEARANCE) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.NotificationsActive, "Upozornění")
@@ -359,6 +428,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.ATTENDANCE) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.Event, "Docházka a absence")
@@ -427,6 +499,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.ATTENDANCE) {
         item {
             SectionCard {
                 CardTitle(
@@ -453,6 +528,38 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                             selected = state.settings.region == region.id,
                             onClick = { viewModel.applyCzechCalendar(region.id) },
                             label = { Text(region.label) },
+                        )
+                    }
+                }
+                if (state.settings.region.isNotBlank()) {
+                    val selectedTurnus = state.settings.springTurnus.takeIf { it in 1..6 }
+                        ?: CzechCalendar.defaultTurnus(state.settings.region)
+                    Text(
+                        "Turnus jarních prázdnin",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("spring-turnus"),
+                    ) {
+                        (1..6).forEach { turnus ->
+                            FilterChip(
+                                selected = selectedTurnus == turnus,
+                                onClick = { viewModel.applyCzechCalendar(state.settings.region, turnus) },
+                                label = { Text("$turnus.") },
+                            )
+                        }
+                    }
+                    val year = ScheduleEngine.parseDate(state.settings.schoolYearEnd)?.year
+                    if (year != null) {
+                        val (from, to) = CzechCalendar.springBreak(year, selectedTurnus)
+                        Text(
+                            "Turnus $selectedTurnus · ${ScheduleEngine.formattedDateShort(from)} – ${ScheduleEngine.formattedDateShort(to)}",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("spring-turnus-range"),
                         )
                     }
                 }
@@ -517,6 +624,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.SCHOOL) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.CalendarMonth, "Školní rok a pololetí")
@@ -599,6 +709,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.APPEARANCE) {
         item {
             SectionCard {
                 CardTitle(
@@ -629,6 +742,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.APPEARANCE) {
         item {
             SectionCard {
                 CardTitle(
@@ -651,6 +767,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.APPEARANCE) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.Palette, "Vzhled")
@@ -725,6 +844,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.SYNC) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.Backup, "Záloha a vzorová data")
@@ -786,6 +908,9 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.SCHOOL) {
         item {
             SectionCard {
                 CardTitle(Icons.Rounded.Info, "O aplikaci")
@@ -815,6 +940,8 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                 }
             }
         }
+        }
+
     }
 
     }
@@ -1014,6 +1141,126 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
                 TextButton(onClick = { receiveOpen = false }) { Text("Zrušit") }
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsOverview(
+    state: cz.skolnicek.app.data.model.AppState,
+    themeLabel: String,
+    syncLabel: String,
+    notificationsEnabled: Boolean,
+    attendanceEnabled: Boolean,
+    onOpen: (SettingsPage) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onToggleAttendance: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            CardTitle(Icons.Rounded.Tune, "Rychlé přepínače")
+            QuickToggleRow(
+                title = "Upozornění",
+                subtitle = if (notificationsEnabled) "Zapnuto · připomínky hodin a písemek" else "Vypnuto",
+                checked = notificationsEnabled,
+                onCheckedChange = onToggleNotifications,
+            )
+            QuickToggleRow(
+                title = "Sledování absence",
+                subtitle = if (attendanceEnabled) "Zapnuto · počítá se z rozvrhu" else "Vypnuto",
+                checked = attendanceEnabled,
+                onCheckedChange = onToggleAttendance,
+            )
+        }
+        SettingsNavCard(
+            icon = Icons.Rounded.Palette,
+            title = "Vzhled a zvonění",
+            subtitle = "$themeLabel · ${state.settings.bells.size} hodin zvonění · výchozí rozvrh",
+            onClick = { onOpen(SettingsPage.APPEARANCE) },
+        )
+        SettingsNavCard(
+            icon = Icons.Rounded.Event,
+            title = "Docházka a prázdniny",
+            subtitle = if (state.settings.attendance.enabled) {
+                "Zapnuto · ${CzechCalendar.regionLabel(state.settings.region) ?: "bez oblasti"}"
+            } else {
+                "Vypnuto · ${CzechCalendar.regionLabel(state.settings.region) ?: "vyber kraj"}"
+            },
+            onClick = { onOpen(SettingsPage.ATTENDANCE) },
+        )
+        SettingsNavCard(
+            icon = Icons.Rounded.Sync,
+            title = "Synchronizace a záloha",
+            subtitle = "SyncUp · $syncLabel · JSON záloha",
+            onClick = { onOpen(SettingsPage.SYNC) },
+        )
+        SettingsNavCard(
+            icon = Icons.Rounded.CalendarMonth,
+            title = "Školní rok a aplikace",
+            subtitle = SchoolPeriods.label(state.settings),
+            onClick = { onOpen(SettingsPage.SCHOOL) },
+        )
+    }
+}
+
+@Composable
+private fun QuickToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsNavCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    SectionCard(modifier = Modifier.clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .background(MaterialTheme.colorScheme.secondaryContainer, expressiveShape(title.hashCode())),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

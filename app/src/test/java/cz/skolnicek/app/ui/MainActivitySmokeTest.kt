@@ -43,6 +43,9 @@ class MainActivitySmokeTest {
         }
         waitForText("Tvůj rozvrh")
         compose.onNodeWithText("Nastavení").performClick()
+        waitForText("Rychlé přepínače")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Synchronizace a záloha"))
+        compose.onNodeWithText("Synchronizace a záloha").performSemanticsAction(SemanticsActions.OnClick)
         waitForText("Synchronizace zařízení")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Načíst ukázková data"))
         compose.onNodeWithText("Načíst ukázková data").performClick()
@@ -73,7 +76,11 @@ class MainActivitySmokeTest {
         waitForText("Čeká tě")
 
         compose.onNodeWithText("Nastavení").performClick()
-        waitForText("Synchronizace zařízení")
+        waitForText("Rychlé přepínače")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Vzhled a zvonění"))
+        compose.onNodeWithText("Vzhled a zvonění").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Režim motivu"))
+        waitForText("Režim motivu")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Vzhled"))
         compose.onNodeWithText("Vzhled").assertExists()
     }
@@ -82,6 +89,10 @@ class MainActivitySmokeTest {
     fun deletingDemoDataOpensConfirmationAndClearsSchedule() {
         waitForText("Tvůj rozvrh")
         compose.onNodeWithText("Nastavení").performClick()
+        waitForText("Rychlé přepínače")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Synchronizace a záloha"))
+        compose.onNodeWithText("Synchronizace a záloha").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Synchronizace zařízení"))
         waitForText("Synchronizace zařízení")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Smazat vzor"))
         compose.onNodeWithText("Smazat vzor").performSemanticsAction(SemanticsActions.OnClick)

@@ -51,6 +51,10 @@ object CzechCalendar {
 
     fun regionLabel(id: String?): String? = region(id)?.label
 
+    fun defaultTurnus(id: String?): Int = region(id)?.turnus ?: 1
+
+    fun validTurnus(turnus: Int?): Int? = turnus?.takeIf { it in 1..6 }
+
     /** Pořadí turnusů po týdnech; každý rok se cyklicky posune. */
     fun springOrder(year: Int): List<Int> {
         val delta = year - 2026
@@ -103,7 +107,7 @@ object CzechCalendar {
         )
     }
 
-    fun schoolBreaks(schoolYearEnd: Int, regionId: String?): List<Holiday> {
+    fun schoolBreaks(schoolYearEnd: Int, regionId: String?, turnus: Int? = null): List<Holiday> {
         val startYear = schoolYearEnd - 1
         val easter = easterSunday(schoolYearEnd)
         val result = mutableListOf(
@@ -114,8 +118,14 @@ object CzechCalendar {
             Holiday("Letní prázdniny", "$schoolYearEnd-07-01", "$schoolYearEnd-08-31", SOURCE),
         )
         region(regionId)?.let { selected ->
-            val (from, to) = springBreak(schoolYearEnd, selected.turnus)
-            result += Holiday("Jarní prázdniny · ${selected.label}", from.toString(), to.toString(), SOURCE)
+            val selectedTurnus = validTurnus(turnus) ?: selected.turnus
+            val (from, to) = springBreak(schoolYearEnd, selectedTurnus)
+            result += Holiday(
+                "Jarní prázdniny · ${selected.label} · turnus $selectedTurnus",
+                from.toString(),
+                to.toString(),
+                SOURCE,
+            )
         }
         return result
     }
@@ -124,13 +134,17 @@ object CzechCalendar {
      * Všechny svátky a prázdniny, které se týkají školního roku končícího
      * [schoolYearEnd] (od 1. 9. do 31. 8. následujícího roku).
      */
-    fun holidaysForSchoolYear(schoolYearEnd: String, regionId: String?): List<Holiday> {
+    fun holidaysForSchoolYear(
+        schoolYearEnd: String,
+        regionId: String?,
+        turnus: Int? = null,
+    ): List<Holiday> {
         val end = runCatching { LocalDate.parse(schoolYearEnd) }.getOrNull() ?: return emptyList()
         val endYear = end.year
         val startYear = endYear - 1
         val from = LocalDate.of(startYear, 9, 1)
         val to = LocalDate.of(endYear, 8, 31)
-        return (publicHolidays(startYear) + publicHolidays(endYear) + schoolBreaks(endYear, regionId))
+        return (publicHolidays(startYear) + publicHolidays(endYear) + schoolBreaks(endYear, regionId, turnus))
             .filter { holiday ->
                 val start = runCatching { LocalDate.parse(holiday.from) }.getOrNull() ?: return@filter false
                 val finish = runCatching { LocalDate.parse(holiday.to) }.getOrNull() ?: return@filter false

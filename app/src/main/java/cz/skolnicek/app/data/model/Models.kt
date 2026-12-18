@@ -189,6 +189,8 @@ data class AppSettings(
     val attendance: AttendanceSettings = AttendanceSettings(),
     /** Identifikátor kraje pro načtení svátků a prázdnin, např. `JHM`. */
     val region: String = "",
+    /** Vybraný turnus jarních prázdnin 1–6; 0 znamená výchozí turnus kraje. */
+    val springTurnus: Int = 0,
 )
 
 @Serializable
