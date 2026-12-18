@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cz.skolnicek.app.data.model.Exam
 import cz.skolnicek.app.data.model.Homework
@@ -28,6 +29,7 @@ import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.ConfirmDialog
+import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
 import cz.skolnicek.app.ui.components.FabMenuAction
@@ -65,7 +67,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("exams-list"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -202,6 +204,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
                     )
                 }
             }
+            item { DailyQuoteFooter(state, Modifier.padding(end = 84.dp)) }
         }
 
         if (state.subjects.isNotEmpty()) {

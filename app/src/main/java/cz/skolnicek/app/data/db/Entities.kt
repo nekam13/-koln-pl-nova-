@@ -156,6 +156,7 @@ data class MetaEntity(
     val attendanceScope: String,
     val attendanceThreshold: Int,
     val region: String,
+    val springTurnus: Int,
     val updatedAt: String?,
     val revision: Long,
 )

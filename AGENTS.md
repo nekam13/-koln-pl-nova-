@@ -31,6 +31,9 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Nový školní rok archivuje známky a písemky. Předměty, na které archiv odkazuje, zůstávají i při volbě „nepřenášet předměty“.
 - Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
 - Notifikace se plánují přes WorkManager; plánovač nesmí shodit aplikaci, když WorkManager není inicializovaný.
+- Widgety jsou Glance (`CompactWidget`, `DayWidget`) a čtou data přes `WidgetContentBuilder` z repository. Obnovují se při uložení, v 15minutovém intervalu a na hranicích hodin; mimoškolní aktivity se do počtu školních hodin nezapočítávají.
+- `DailyQuotes` vybírá stabilní citát dne: 10 na každý den v týdnu, 20 na prázdniny a 5 na státní svátky 28. 10. a 17. 11.
+- Nastavení je rozdělené na přehled a podstránky; `springTurnus` (0 = výchozí podle kraje, 1–6 = ruční volba) se ukládá v `AppSettings`.
 
 ## UI konvence
 
@@ -47,11 +50,11 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 
 ## Testy
 
-`app/src/test` obsahuje 121 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
+`app/src/test` obsahuje 133 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
 
 ## Release a Orion Store
 
-- Release tag `v1.0.5`, asset `skolnicek-1.0.5.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Release tag `v1.0.6`, asset `skolnicek-1.0.6.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
 - APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

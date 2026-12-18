@@ -489,12 +489,17 @@ class AppRepository(private val db: AppDatabase) {
      * Načte státní svátky a školní prázdniny pro zvolený kraj a školní rok.
      * Ručně zadané volno zůstává, dřívější data z kalendáře se nahradí.
      */
-    suspend fun applyCzechCalendar(regionId: String, schoolYearEnd: String? = null): AppState? = update { state ->
+    suspend fun applyCzechCalendar(
+        regionId: String,
+        turnus: Int? = null,
+        schoolYearEnd: String? = null,
+    ): AppState? = update { state ->
         val end = schoolYearEnd ?: state.settings.schoolYearEnd
-        val generated = CzechCalendar.holidaysForSchoolYear(end, regionId)
+        val selectedTurnus = CzechCalendar.validTurnus(turnus) ?: CzechCalendar.defaultTurnus(regionId)
+        val generated = CzechCalendar.holidaysForSchoolYear(end, regionId, selectedTurnus)
         val manual = state.holidays.filter { it.source != CzechCalendar.SOURCE }
         state.copy(
-            settings = state.settings.copy(region = regionId),
+            settings = state.settings.copy(region = regionId, springTurnus = selectedTurnus),
             holidays = (manual + generated)
                 .distinctBy { "${it.name}|${it.from}|${it.to}" }
                 .sortedWith(compareBy({ it.from }, { it.to }, { it.name })),
@@ -566,7 +571,11 @@ class AppRepository(private val db: AppDatabase) {
             subjects = subjects,
             schedule = if (carrySubjects && carrySchedule) current.schedule else emptyList(),
             holidays = if (settings.region.isNotBlank()) {
-                CzechCalendar.holidaysForSchoolYear(settings.schoolYearEnd, settings.region)
+                CzechCalendar.holidaysForSchoolYear(
+                    settings.schoolYearEnd,
+                    settings.region,
+                    settings.springTurnus.takeIf { it in 1..6 },
+                )
             } else {
                 emptyList()
             },
@@ -861,6 +870,7 @@ class AppRepository(private val db: AppDatabase) {
                     thresholdPercent = meta.attendanceThreshold.coerceIn(0, 100),
                 ),
                 region = meta.region,
+                springTurnus = meta.springTurnus,
             ),
             updatedAt = meta.updatedAt,
             revision = meta.revision,
@@ -993,6 +1003,7 @@ class AppRepository(private val db: AppDatabase) {
                     attendanceScope = state.settings.attendance.scope.name,
                     attendanceThreshold = state.settings.attendance.thresholdPercent,
                     region = state.settings.region,
+                    springTurnus = state.settings.springTurnus,
                     updatedAt = state.updatedAt,
                     revision = state.revision,
                 ),

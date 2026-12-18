@@ -336,13 +336,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun applyCzechCalendar(regionId: String) = action {
-        repository.applyCzechCalendar(regionId)
+    fun applyCzechCalendar(regionId: String, turnus: Int? = null) = action {
+        repository.applyCzechCalendar(regionId, turnus)
         val label = cz.skolnicek.app.data.model.CzechCalendar.regionLabel(regionId).orEmpty()
+        val selectedTurnus = repository.state.value.settings.springTurnus
         val count = repository.state.value.holidays.count {
             it.source == cz.skolnicek.app.data.model.CzechCalendar.SOURCE
         }
-        "Svátky a prázdniny pro $label jsou načtené offline ($count záznamů)."
+        "Svátky a prázdniny pro $label, turnus $selectedTurnus, jsou načtené offline ($count záznamů)."
     }
 
     fun deleteHoliday(holiday: Holiday) = action {

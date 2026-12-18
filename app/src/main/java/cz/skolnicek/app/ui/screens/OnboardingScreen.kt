@@ -449,8 +449,25 @@ private fun SchoolStep(
             }
         }
         if (settings.region.isNotBlank()) {
+            val selectedTurnus = settings.springTurnus.takeIf { it in 1..6 }
+                ?: CzechCalendar.defaultTurnus(settings.region)
             Text(
-                "Načteno pro ${CzechCalendar.regionLabel(settings.region)}. Termíny můžeš kdykoli změnit v Nastavení.",
+                "Turnus jarních prázdnin",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..6).forEach { turnus ->
+                    FilterChip(
+                        selected = selectedTurnus == turnus,
+                        onClick = { viewModel.applyCzechCalendar(settings.region, turnus) },
+                        label = { Text("$turnus.") },
+                    )
+                }
+            }
+            Text(
+                "Načteno pro ${CzechCalendar.regionLabel(settings.region)}, turnus $selectedTurnus. Termíny můžeš kdykoli změnit v Nastavení.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),

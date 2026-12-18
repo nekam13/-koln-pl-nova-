@@ -52,6 +52,7 @@ import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.model.SimulatedGrade
 import cz.skolnicek.app.data.model.Subject
 import cz.skolnicek.app.ui.components.AttendanceHeatmap
+import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.AttendanceSummaryBlock
 import cz.skolnicek.app.ui.components.DropdownField
 import cz.skolnicek.app.ui.components.EmptyState
@@ -312,6 +313,7 @@ internal fun SubjectDetail(
                 }
             }
         }
+        item { DailyQuoteFooter(state) }
     }
 
     if (whatIfOpen) {

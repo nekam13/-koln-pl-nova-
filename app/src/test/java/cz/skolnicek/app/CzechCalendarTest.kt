@@ -53,6 +53,14 @@ class CzechCalendarTest {
     }
 
     @Test
+    fun `explicit turnus overrides the region default`() {
+        val holidays = CzechCalendar.holidaysForSchoolYear("2027-06-30", "JHM", turnus = 5)
+        val spring = holidays.first { it.name.startsWith("Jarní prázdniny") }
+        assertEquals("2027-03-08", spring.from)
+        assertTrue(spring.name.endsWith("turnus 5"))
+    }
+
+    @Test
     fun `all czech regions have unique ids and turnus`() {
         assertEquals(14, CzechCalendar.regions.size)
         assertEquals(14, CzechCalendar.regions.map { it.id }.toSet().size)

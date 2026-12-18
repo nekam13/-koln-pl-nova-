@@ -9,4 +9,8 @@
     <string name="channel_sync_desc">Informace o stavu synchronizace se sdíleným souborem.</string>
     <string name="notification_test_title">Školníček funguje</string>
     <string name="notification_test_body">Takhle budou vypadat tvoje upozornění.</string>
+    <string name="widget_compact_name">Školníček · další hodina</string>
+    <string name="widget_compact_description">Následující hodina nebo přehled dalšího školního dne.</string>
+    <string name="widget_day_name">Školníček · denní rozvrh</string>
+    <string name="widget_day_description">Rozvrh dne s časy, učiteli, učebnami, písemkami, úkoly a kroužky.</string>
 </resources>

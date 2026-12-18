@@ -93,6 +93,9 @@ object BackupCodec {
         if (state.settings.attendance.thresholdPercent !in 0..100) {
             errors += "Práh absence musí být 0 až 100 procent."
         }
+        if (state.settings.springTurnus !in 0..6) {
+            errors += "Turnus jarních prázdnin musí být 0 až 6."
+        }
         if (state.holidays.any { it.name.isBlank() || !isIsoDate(it.from) || !isIsoDate(it.to) || it.from > it.to }) {
             errors += "Volno má neplatné datum nebo název."
         }

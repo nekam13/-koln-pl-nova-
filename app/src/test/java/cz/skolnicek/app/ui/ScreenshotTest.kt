@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -86,10 +88,14 @@ class ScreenshotTest {
         compose.onNodeWithTag("schedule-list").performTouchInput { swipeUp() }
         compose.waitForIdle()
         capture("11-rozvrh-aktivity")
-
         compose.onNodeWithText("Písemky").performClick()
         waitForText("Čeká tě")
         capture("02-pisemky")
+        compose.onNodeWithTag("exams-list").performScrollToNode(hasTestTag("daily-quote"))
+        compose.waitForIdle()
+        capture("15-citat-dne")
+        compose.onNodeWithTag("exams-list").performScrollToNode(hasText("Čeká tě"))
+        compose.waitForIdle()
         compose.onNodeWithTag("expandable-fab-toggle").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(600)
         capture("07-fab-menu")
@@ -112,15 +118,28 @@ class ScreenshotTest {
         capture("06-predmet")
 
         compose.onNodeWithText("Nastavení").performClick()
-        waitForText("Synchronizace zařízení")
+        waitForText("Rychlé přepínače")
         capture("04-nastaveni")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Docházka a prázdniny"))
+        compose.onNodeWithText("Docházka a prázdniny").performSemanticsAction(SemanticsActions.OnClick)
+        waitForText("Oblast pro svátky a prázdniny")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Moravskoslezský kraj"))
         compose.onNodeWithText("Moravskoslezský kraj").performClick()
-        waitForText("Aktualizovat pro Moravskoslezský kraj")
+        waitForText("Turnus jarních prázdnin")
         compose.mainClock.advanceTimeBy(5_000)
-        compose.onNodeWithText("Jarní prázdniny", substring = true).performScrollTo()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("spring-turnus-range"))
         compose.waitForIdle()
         capture("14-nastaveni-oblast")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Docházka a prázdniny"))
+        compose.onNodeWithContentDescription("Zpět do nastavení").performClick()
+        waitForText("Rychlé přepínače")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Vzhled a zvonění"))
+        compose.onNodeWithText("Vzhled a zvonění").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Režim motivu"))
+        waitForText("Režim motivu")
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Vzhled"))
+        compose.waitForIdle()
+        capture("16-nastaveni-vzhled")
 
     }
 }
