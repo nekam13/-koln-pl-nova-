@@ -32,6 +32,7 @@ import cz.skolnicek.app.data.prefs.UserSettings
 import cz.skolnicek.app.data.sync.SyncResult
 import cz.skolnicek.app.data.sync.SyncStatus
 import cz.skolnicek.app.notify.Notifications
+import cz.skolnicek.app.pdf.SchedulePdfExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -480,6 +481,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "Záloha uložena."
     }
 
+    fun exportSchedulePdf(uri: Uri, weekStart: LocalDate) = action {
+        val bytes = SchedulePdfExporter.render(repository.state.value, weekStart)
+        writeBytes(uri, bytes)
+        "Rozvrh uložen do PDF."
+    }
+
+    /** Připraví PDF v cache a vrátí URI pro Androidí sdílení. */
+    suspend fun prepareSchedulePdf(weekStart: LocalDate): Uri? = withContext(Dispatchers.IO) {
+        try {
+            val file = SchedulePdfExporter.writeToCache(appContext, repository.state.value, weekStart)
+            SchedulePdfExporter.uriFor(appContext, file)
+        } catch (error: Exception) {
+            android.util.Log.e("Skolnicek", "PDF se nepodařilo vytvořit", error)
+            _messages.emit("PDF se nepodařilo vytvořit.")
+            null
+        }
+    }
+
     fun importBackup(uri: Uri) = action {
         val text = readText(uri)
         when (val result = BackupCodec.validate(text)) {
@@ -607,11 +626,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } ?: throw IllegalStateException("Soubor nelze přečíst.")
     }
 
-    private suspend fun writeText(uri: Uri, text: String) = withContext(Dispatchers.IO) {
+    private suspend fun writeText(uri: Uri, text: String) = writeBytes(uri, text.toByteArray(Charsets.UTF_8))
+
+    private suspend fun writeBytes(uri: Uri, bytes: ByteArray) = withContext(Dispatchers.IO) {
         val stream = appContext.contentResolver.openOutputStream(uri, "wt")
             ?: appContext.contentResolver.openOutputStream(uri, "w")
             ?: throw IllegalStateException("Soubor nelze otevřít pro zápis.")
-        stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        stream.use { it.write(bytes) }
     }
 
     fun newId(): String = UUID.randomUUID().toString()

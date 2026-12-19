@@ -30,6 +30,7 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 - Automatické dvojhodinovky: dvě po sobě jdoucí hodiny se stejným předmětem, učitelem a místností se spojí a skryje se mezi nimi přestávka.
 - Přetahování prstem: hodinu lze přesunout na jinou hodinu dne, písemku na jiný den nebo k jiné hodině a v editoru výchozího rozvrhu lze přehazovat pořadí hodin.
 - Zvonění a volné časování: časy všech deseti hodin (H0–H9) se nastavují na jednom místě, každá hodina nebo praktikum může mít vlastní čas.
+- **Týdenní rozvrh do PDF:** akce v horní liště Rozvrhu a v Nastavení uloží nebo sdílí jednostránkové A4 na šířku s mřížkou Po–Pá, časy, předměty, učiteli, místnostmi, suplováním, odpadlými hodinami a legendou. PDF se kreslí lokálně a respektuje H0, dvojhodinovky i volno.
 
 ### Widgety
 - Dva widgety na domovské obrazovce přes Jetpack Glance: **kompaktní** (aktuální nebo následující hodina, případně další školní den) a **denní** (rozvrh dne s časy, učiteli, učebnami, písemkami, úkoly a kroužky).
@@ -148,7 +149,7 @@ Tok dat: Compose obrazovky → `MainViewModel` → `AppRepository` → Room. Rep
 
 ## Formát dat
 
-JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays` (s volitelným zdrojem), `grades` (včetně volitelné poznámky), `exams`, `homework`, `attendance`, `reportGrades`, `activities` a `settings` (konec školního roku, kraj, turnus jarních prázdnin, zvonění, notifikace, docházka). Starší zálohy bez novějších polí se načtou s prázdnými seznamy a výchozím nastavením. Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy, existenci předmětů a rozsah prahu absence.
+JSON záloha je obousměrně kompatibilní s webovým prototypem v `legacy-web/`; web používá stejná pravidla pro pololetí, hvězdičku, H0, docházku, aktivity i kraj. Obsahuje `version`, `subjects`, `schedule`, `exceptions`, `holidays` (s volitelným zdrojem), `grades` (včetně volitelné poznámky), `exams`, `homework`, `attendance`, `reportGrades`, `activities` a `settings` (konec školního roku, kraj, turnus jarních prázdnin, zvonění, notifikace, docházka). Starší zálohy bez novějších polí se načtou s prázdnými seznamy a výchozím nastavením. Novější pole (`updatedAt`, `revision`) jsou volitelná, takže starší zálohy jdou naimportovat. Import ověřuje data před zápisem: formát data, časy, rozsah známek, váhy, existenci předmětů a rozsah prahu absence.
 
 ## Sestavení
 
@@ -173,7 +174,7 @@ Lokální build bez `keystore.properties` použije debug podpis jen pro vývoj. 
 
 ## Testy
 
-- 150 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 153 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek, generování screenshotů a týdenní PDF model.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny, chování při volnu, turnusy jarních prázdnin, výběr citátu dne a obsah obou widgetů.
 
 ## Omezení

@@ -30,6 +30,7 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Docházka se počítá z `ScheduleEngine.lessonsForDate`, takže respektuje volno, suplování, praktika i odpadlé hodiny. Plánovaná absence v budoucnosti se do procenta nezapočítá, ale zobrazí se jako `planned`. Budoucí rychlé označení v rozvrhu se ukládá jako plánovaná absence.
 - Nový školní rok archivuje známky a písemky. Předměty, na které archiv odkazuje, zůstávají i při volbě „nepřenášet předměty“.
 - Synchronizace zapisuje JSON přes SAF, řeší konflikty podle `updatedAt` a používá debounce + mutex.
+- Týdenní PDF se skládá z `ScheduleEngine.scheduleForDate` a `groupLessons`, takže respektuje volno, suplování, H0 i dvojhodinovky. Ukládá se přes SAF nebo se sdílí přes `FileProvider` z `cacheDir/exports`.
 - Notifikace se plánují přes WorkManager; plánovač nesmí shodit aplikaci, když WorkManager není inicializovaný.
 - Widgety jsou Glance (`CompactWidget`, `DayWidget`) a čtou data přes `WidgetContentBuilder` z repository. Obnovují se při uložení, v 15minutovém intervalu a na hranicích hodin; mimoškolní aktivity se do počtu školních hodin nezapočítávají. O víkendu, o svátku a při prázdném rozvrhu musí vždy zobrazit konkrétní stav (`Víkend` / `Bez výuky` + nejbližší školní den), nikdy nesmí zůstat na loading layoutu; `compactSafe` / `daySafe` vrací fallback i při chybě dat.
 - `DailyQuotes` vybírá stabilní citát dne: 10 na každý den v týdnu, 20 na prázdniny a 5 na státní svátky 28. 10. a 17. 11.

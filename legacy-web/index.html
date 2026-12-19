@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f5f2fa">
-    <meta name="description" content="Tvůj přehledný offline rozvrh, známky a písemky.">
+    <meta name="description" content="Tvůj přehledný offline rozvrh, předměty, docházka a písemky.">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./src/style.css">
+    <link rel="stylesheet" href="./src/style.css?v=1.0.7">
     <title>Školníček · tvůj školní přehled</title>
   </head>
   <body>
@@ -21,10 +21,10 @@
       </header>
       <main id="app-main" tabindex="-1"></main>
       <nav class="bottom-nav" aria-label="Hlavní navigace">
-        <button class="nav-item active" data-screen="schedule" type="button"><span>▦</span><small>Rozvrh</small></button>
-        <button class="nav-item" data-screen="exams" type="button"><span>✎</span><small>Písemky</small></button>
-        <button class="nav-item" data-screen="grades" type="button"><span>◉</span><small>Známky</small></button>
-        <button class="nav-item" data-screen="settings" type="button"><span>⚙</span><small>Nastavení</small></button>
+        <button class="nav-item active" data-screen="schedule" type="button"><span>R</span><small>Rozvrh</small></button>
+        <button class="nav-item" data-screen="exams" type="button"><span>P</span><small>Písemky</small></button>
+        <button class="nav-item" data-screen="grades" type="button"><span>Př</span><small>Předměty</small></button>
+        <button class="nav-item" data-screen="settings" type="button"><span>N</span><small>Nastavení</small></button>
       </nav>
     </div>
     <dialog id="dialog" aria-labelledby="dialog-title">
@@ -33,6 +33,6 @@
       </form>
     </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="./src/app.js"></script>
+    <script type="module" src="./src/app.js?v=1.0.7"></script>
   </body>
 </html>

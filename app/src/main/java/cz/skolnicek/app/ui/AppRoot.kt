@@ -2,6 +2,7 @@
 
 package cz.skolnicek.app.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Today
@@ -50,11 +52,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,6 +73,8 @@ import cz.skolnicek.app.ui.screens.OnboardingScreen
 import cz.skolnicek.app.ui.screens.ScheduleScreen
 import cz.skolnicek.app.ui.screens.SettingsScreen
 import cz.skolnicek.app.ui.screens.SubjectsScreen
+import cz.skolnicek.app.pdf.SchedulePdfExporter
+import kotlinx.coroutines.launch
 
 enum class Screen(val label: String, val icon: ImageVector) {
     SCHEDULE("Rozvrh", Icons.Rounded.CalendarMonth),
@@ -93,6 +99,8 @@ fun AppRoot(viewModel: MainViewModel) {
     var screenName by rememberSaveable { mutableStateOf(Screen.SCHEDULE.name) }
     val screen = Screen.entries.firstOrNull { it.name == screenName } ?: Screen.SCHEDULE
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val saveableStateHolder = rememberSaveableStateHolder()
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val rail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -143,6 +151,25 @@ fun AppRoot(viewModel: MainViewModel) {
                     }
                 },
                 actions = {
+                    if (screen == Screen.SCHEDULE) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                val uri = viewModel.prepareSchedulePdf(ui.weekStart) ?: return@launch
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = SchedulePdfExporter.MIME_TYPE
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(intent, "Sdílet rozvrh"))
+                                }.onFailure {
+                                    snackbar.showSnackbar("Sdílení PDF se nepodařilo otevřít.")
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Sdílet rozvrh do PDF")
+                        }
+                    }
                     if (ui.syncStatus.state == SyncState.PENDING) {
                         CircularWavyProgressIndicator(
                             modifier = Modifier.padding(end = 12.dp).size(22.dp),
