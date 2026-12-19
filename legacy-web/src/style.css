@@ -180,3 +180,38 @@ dialog::backdrop { background: #18141e77; backdrop-filter: blur(3px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.activity-list { display: grid; gap: 10px; }
+.activity-card { display: grid; grid-template-columns: 43px minmax(0, 1fr) auto; align-items: center; gap: 13px; padding: 13px 17px; border: 1px solid var(--outline); border-radius: 20px; background: var(--surface-low); }
+.activity-card .lesson-copy strong { display: block; }
+.activity-card .lesson-copy small { color: var(--muted); font-size: 12px; }
+.print-week { display: none; }
+.print-grid { border: 1px solid #b9b3c3; border-radius: 12px; overflow: hidden; }
+.print-row { display: grid; grid-template-columns: 64px repeat(5, minmax(0, 1fr)); border-bottom: 1px solid #d8d2df; }
+.print-row:last-child { border-bottom: 0; }
+.print-row > span, .print-cell { min-width: 0; padding: 5px 6px; border-right: 1px solid #d8d2df; font-size: 10px; }
+.print-row > span:last-child, .print-cell:last-child { border-right: 0; }
+.print-head { background: #f0edf5; font-weight: 700; }
+.print-time { color: var(--muted); font-weight: 700; }
+.print-lesson { border-radius: 7px; padding: 4px 5px; }
+.print-lesson strong, .print-lesson small { display: block; }
+.print-lesson small { margin-top: 2px; font-size: 9px; }
+.print-holiday { color: var(--muted); font-weight: 700; }
+.print-note { margin: 9px 0 0; color: var(--muted); font-size: 10px; }
+
+@media (max-width: 680px) {
+  .activity-card { grid-template-columns: 38px minmax(0, 1fr); }
+  .activity-card .tag { grid-column: 2; justify-self: start; }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body { background: #fff; }
+  .app-shell { width: 100%; padding: 0; }
+  .topbar, .bottom-nav, .page-heading, .calendar-card, .section-heading, .lesson-list,
+  .holiday-card, .exam-list, .activity-list, .empty-state, .toast, dialog { display: none !important; }
+  main { min-height: 0; padding: 0; }
+  .print-week { display: block; }
+  .print-week h2 { margin-bottom: 8px; }
+  .print-row { break-inside: avoid; }
+}

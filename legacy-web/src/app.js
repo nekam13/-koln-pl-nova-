@@ -1,4 +1,4 @@
-import { attachExams, createDemoState, getScheduleForDate, gradeValues, isValidBackup, subjectColor, weightedAverage } from './model.js';
+import { attachExams, createDemoState, currentAttendance, currentExams, currentGrades, getScheduleForDate, gradeValues, isValidBackup, normalizeState, periodIdFor, subjectColor, weightedAverage } from './model.js';
 
 const main = document.querySelector('#app-main');
 const dialog = document.querySelector('#dialog');
@@ -53,6 +53,17 @@ function subjectFor(subjectId) {
   return state.subjects.find((subject) => subject.id === subjectId) ?? { id: '', name: 'Neznámý předmět', abbr: '?' };
 }
 
+const regionNames = {
+  PHA: 'Praha', STC: 'Středočeský kraj', JHC: 'Jihočeský kraj', PLK: 'Plzeňský kraj',
+  KVK: 'Karlovarský kraj', ULK: 'Ústecký kraj', LBK: 'Liberecký kraj', HKK: 'Královéhradecký kraj',
+  PAK: 'Pardubický kraj', VYS: 'Kraj Vysočina', JHM: 'Jihomoravský kraj', OLK: 'Olomoucký kraj',
+  ZLK: 'Zlínský kraj', MSK: 'Moravskoslezský kraj',
+};
+
+function regionLabel(id) {
+  return regionNames[id] ?? (id || 'Bez oblasti');
+}
+
 function save() {
   state.updatedAt = new Date().toISOString();
   try {
@@ -100,9 +111,7 @@ async function load() {
       restored = null;
     }
   }
-  state = restored ?? createDemoState();
-  state.settings.notifications ??= { enabled: false, lessonLead: 5, testReminderHour: 18 };
-  state.settings.bells ??= [];
+  state = normalizeState(restored ?? createDemoState());
   save();
 }
 
@@ -156,12 +165,18 @@ function lessonGroups(lessons) {
   return groups;
 }
 
+function slotLabel(slot) {
+  return slot === 0 ? 'H0 · nultá hodina' : `Hodina ${slot}`;
+}
+
 function renderLesson(lesson) {
   const subject = subjectFor(lesson.subjectId);
   const colors = subjectColor(subject.name);
-  const attached = state.exams.filter((exam) => exam.date === selectedDate && !exam.gradeId &&
+  const attached = currentExams(state).filter((exam) => exam.date === selectedDate && !exam.gradeId &&
     (exam.lessonId === lesson.sourceId || (!exam.lessonId && exam.subjectId === lesson.subjectId)));
-  const hourLabel = lesson.combined ? `Hodiny ${lesson.slot}–${lesson.slot + 1}` : `Hodina ${lesson.slot}`;
+  const hourLabel = lesson.combined
+    ? (lesson.slot === 0 ? 'H0–H1' : `Hodiny ${lesson.slot}–${lesson.slot + 1}`)
+    : slotLabel(lesson.slot);
   return `<article class="lesson-card ${lesson.dropped ? 'dropped' : ''}" tabindex="0" role="button" aria-label="${escapeHtml(subject.name)}, ${escapeHtml(lesson.start)}" data-lesson="${escapeHtml(lesson.sourceId)}" data-drag-type="lesson" data-drag-id="${escapeHtml(lesson.sourceId)}" data-drop-lesson="${escapeHtml(lesson.sourceId)}" data-drop-date="${escapeHtml(selectedDate)}">
     <div class="lesson-time"><span>${escapeHtml(lesson.start)}</span><span>${escapeHtml(lesson.end)}</span></div>
     <div class="lesson-main">
@@ -169,8 +184,50 @@ function renderLesson(lesson) {
       <span class="lesson-copy"><strong>${escapeHtml(subject.name)}${lesson.combined ? ' · dvojhodinovka' : ''}</strong><small>${escapeHtml(lesson.teacher || 'Učitel není zadán')} · ${escapeHtml(hourLabel)}</small></span>
     </div>
     <div class="lesson-meta">${lesson.dropped ? '<span class="tag">Odpadá</span>' : ''}${lesson.changed ? '<span class="tag">Změna</span>' : ''}${lesson.note ? '<span class="tag green">Praktikum</span>' : ''}<span class="room">${escapeHtml(lesson.room || 'Bez místnosti')}</span></div>
-    ${!lesson.dropped ? attached.map((exam) => `<div class="lesson-exam"><span>✎</span><span>${escapeHtml(exam.title)}</span></div>`).join('') : ''}
+    ${!lesson.dropped ? attached.map((exam) => `<div class="lesson-exam"><span>${escapeHtml(exam.title)}</span></div>`).join('') : ''}
   </article>`;
+}
+
+function renderActivity(activity) {
+  const colors = subjectColor(activity.name);
+  return `<article class="activity-card">
+    <span class="subject-mark" style="background:${colors.background};color:${colors.foreground}">${escapeHtml(activity.name.slice(0, 2).toUpperCase())}</span>
+    <span class="lesson-copy"><strong>${escapeHtml(activity.name)}</strong><small>${escapeHtml(activity.start)}–${escapeHtml(activity.end)}${activity.place ? ` · ${escapeHtml(activity.place)}` : ''}</small></span>
+    <span class="tag">Kroužek</span>
+  </article>`;
+}
+
+function renderPrintWeek() {
+  const dates = Array.from({ length: 5 }, (_, index) => addDays(weekStart, index));
+  const schedules = dates.map((date) => getScheduleForDate(state, dateISO(date)));
+  const groupsByDay = schedules.map((schedule) => lessonGroups(schedule.lessons));
+  const allGroups = groupsByDay.flat();
+  const title = `<h2>Rozvrh · ${escapeHtml(state.settings.schoolYear)} · ${escapeHtml(new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' }).format(weekStart))}</h2>`;
+  if (!allGroups.length) return `<section class="print-week">${title}<p class="muted">Tento týden nemá žádné vyučovací hodiny.</p></section>`;
+  const minSlot = Math.min(...allGroups.map((group) => group.slot));
+  const maxSlot = Math.max(...allGroups.map((group) => group.slot + (group.combined ? 1 : 0)));
+  const slots = Array.from({ length: maxSlot - minSlot + 1 }, (_, index) => minSlot + index);
+  const head = `<div class="print-row print-head"><span>Čas</span>${dates.map((date, index) => `<span>${weekdayNames[index]} ${date.getDate()}. ${date.getMonth() + 1}.</span>`).join('')}</div>`;
+  const rows = slots.map((slot, rowIndex) => {
+    const cells = dates.map((_, dayIndex) => {
+      const schedule = schedules[dayIndex];
+      const groups = groupsByDay[dayIndex];
+      if (schedule.holiday) {
+        return `<div class="print-cell">${rowIndex === 0 ? `<span class="print-holiday">Volno · ${escapeHtml(schedule.holiday.name)}</span>` : ''}</div>`;
+      }
+      const group = groups.find((item) => item.slot === slot);
+      if (!group) return '<div class="print-cell"></div>';
+      const subject = subjectFor(group.subjectId);
+      const colors = subjectColor(subject.name);
+      return `<div class="print-cell"><div class="print-lesson" style="background:${colors.background};color:${colors.foreground}">
+        <strong>${escapeHtml(subject.abbr)} · ${escapeHtml(subject.name)}</strong>
+        <small>${escapeHtml(group.start)}–${escapeHtml(group.end)}${group.teacher ? ` · ${escapeHtml(group.teacher)}` : ''}${group.room ? ` · ${escapeHtml(group.room)}` : ''}</small>
+        ${group.dropped ? '<small>Odpadá</small>' : group.changed ? '<small>Suplování</small>' : ''}
+      </div></div>`;
+    }).join('');
+    return `<div class="print-row"><span class="print-time">${slot === 0 ? 'H0' : `H${slot}`}</span>${cells}</div>`;
+  }).join('');
+  return `<section class="print-week">${title}<div class="print-grid">${head}${rows}</div><p class="print-note">H0 = nultá hodina · suplování a odpadlé hodiny jsou označené přímo v buňce.</p></section>`;
 }
 
 function renderSchedule() {
@@ -179,28 +236,31 @@ function renderSchedule() {
   const actual = getScheduleForDate(state, selectedDate);
   const showingNormal = showHolidaySchedule && actual.holiday;
   const lessons = showingNormal ? state.schedule.filter((lesson) => lesson.weekday === (weekday || 7)) : actual.lessons;
-  const examsToday = state.exams.filter((exam) => exam.date === selectedDate && !exam.gradeId);
+  const examsToday = currentExams(state).filter((exam) => exam.date === selectedDate && !exam.gradeId);
+  const activities = state.activities.filter((activity) => activity.date ? activity.date === selectedDate : activity.weekday === (weekday || 7));
   let content = '';
   if (actual.holiday && !showingNormal) {
     content = `<section class="holiday-card">
       <span class="tag">Volno · ${escapeHtml(actual.holiday.from)} – ${escapeHtml(actual.holiday.to)}</span>
       <h2>${escapeHtml(actual.holiday.name)}</h2>
-      <p>Užij si volno! Pro tento den nejsou naplánované žádné vyučovací hodiny.</p>
+      <p>Pro tento den nejsou naplánované žádné vyučovací hodiny.</p>
       <button class="secondary-button" type="button" data-action="show-normal">Zobrazit běžný rozvrh</button>
     </section>`;
   } else if (lessons.length) {
     content = `<div class="lesson-list">${lessonGroups(lessons).map(renderLesson).join('')}</div>
       ${showingNormal ? '<p class="muted">Běžný rozvrh · pro tento den platí volno.</p>' : ''}`;
   } else {
-    content = `<div class="empty-state"><div class="empty-icon">☀</div><h3>${isSchoolDay ? 'Žádné hodiny v rozvrhu' : 'Víkendový klid'}</h3>
+    content = `<div class="empty-state"><h3>${isSchoolDay ? 'Žádné hodiny v rozvrhu' : 'Víkendový klid'}</h3>
       <p>${isSchoolDay ? 'Přidej si mimořádnou hodinu, nebo uprav svůj výchozí rozvrh.' : 'Na víkend nemáš naplánované vyučování.'}</p>
       ${isSchoolDay ? '<button class="secondary-button" data-action="add-lesson" type="button">Přidat mimořádnou hodinu</button>' : ''}</div>`;
   }
-  return `<div class="page-heading"><div><div class="eyebrow">${escapeHtml(new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' }).format(parseDate(selectedDate)))} · ${escapeHtml(new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'long' }).format(parseDate(selectedDate)))}</div><h1>Tvůj rozvrh</h1><p class="page-description">Všechny dnešní plány na jednom místě.</p></div><button class="action-button" type="button" data-action="add-lesson">＋ Přidat hodinu</button></div>
+  return `<div class="page-heading"><div><div class="eyebrow">${escapeHtml(new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' }).format(parseDate(selectedDate)))} · ${escapeHtml(new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'long' }).format(parseDate(selectedDate)))}</div><h1>Tvůj rozvrh</h1><p class="page-description">Všechny dnešní plány na jednom místě.</p></div><div class="button-row"><button class="secondary-button" type="button" data-action="print-week">Tisk týdne</button><button class="action-button" type="button" data-action="add-lesson">+ Přidat hodinu</button></div></div>
     ${renderCalendar()}
     <div class="section-heading"><h2>${actual.holiday && !showingNormal ? 'Dnešní plán' : 'Vyučování'}</h2><span class="muted">${lessons.length ? `${lessons.length} ${lessons.length === 1 ? 'hodina' : 'hodin'}` : ''}</span></div>
     ${content}
-    ${examsToday.length ? `<div class="section-heading"><h2>Písemky v tento den</h2></div><div class="exam-list">${examsToday.map((exam) => renderExam(exam)).join('')}</div>` : ''}`;
+    ${activities.length ? `<div class="section-heading"><h2>Mimoškolní aktivity</h2><span class="muted">${activities.length}</span></div><div class="activity-list">${activities.map(renderActivity).join('')}</div>` : ''}
+    ${examsToday.length ? `<div class="section-heading"><h2>Písemky v tento den</h2></div><div class="exam-list">${examsToday.map((exam) => renderExam(exam)).join('')}</div>` : ''}
+    ${renderPrintWeek()}`;
 }
 
 function formattedDate(date) {
@@ -220,59 +280,70 @@ function renderExam(exam) {
 }
 
 function renderExams() {
-  const exams = state.exams.filter((exam) => !exam.gradeId).sort((a, b) => a.date.localeCompare(b.date));
+  const exams = currentExams(state).filter((exam) => !exam.gradeId).sort((a, b) => a.date.localeCompare(b.date));
   const archived = state.exams.filter((exam) => exam.gradeId).sort((a, b) => b.date.localeCompare(a.date));
-  return `<div class="page-heading"><div><div class="eyebrow">Plánování bez stresu</div><h1>Písemky</h1><p class="page-description">Připrav se včas. Písemku můžeš přetáhnout na jiný den nebo hodinu.</p></div><button class="action-button" type="button" data-action="add-exam">＋ Přidat písemku</button></div>
+  return `<div class="page-heading"><div><div class="eyebrow">Plánování bez stresu</div><h1>Písemky</h1><p class="page-description">Připrav se včas. Písemku můžeš přetáhnout na jiný den nebo hodinu.</p></div><button class="action-button" type="button" data-action="add-exam">+ Přidat písemku</button></div>
     <div class="grid"><section class="panel"><div class="panel-heading"><h2>Čeká tě</h2><span class="tag">${exams.length}</span></div><div class="divider"></div>
-      ${exams.length ? `<div class="exam-list">${exams.map(renderExam).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">✎</div><h3>Žádné naplánované písemky</h3><p>Volný prostor na nové výzvy.</p><button class="secondary-button" type="button" data-action="add-exam">Naplánovat písemku</button></div>`}
+      ${exams.length ? `<div class="exam-list">${exams.map(renderExam).join('')}</div>` : `<div class="empty-state"><h3>Žádné naplánované písemky</h3><p>Volný prostor na nové výzvy.</p><button class="secondary-button" type="button" data-action="add-exam">Naplánovat písemku</button></div>`}
     </section><section class="panel"><div class="panel-heading"><h2>Dokončené</h2><span class="tag green">${archived.length}</span></div><div class="divider"></div>
-      ${archived.length ? `<div class="exam-list">${archived.map((exam) => `<article class="exam-card"><div class="exam-date"><strong>✓</strong><small>Hotovo</small></div><div class="exam-details"><strong>${escapeHtml(exam.title)}</strong><small>${escapeHtml(subjectFor(exam.subjectId).name)} · Známka připsána</small></div></article>`).join('')}</div>` : '<p class="muted">Po dopsání písemky ji uzavři výslednou známkou.</p>'}
+      ${archived.length ? `<div class="exam-list">${archived.map((exam) => `<article class="exam-card"><div class="exam-date"><strong>OK</strong><small>Hotovo</small></div><div class="exam-details"><strong>${escapeHtml(exam.title)}</strong><small>${escapeHtml(subjectFor(exam.subjectId).name)} · Známka připsána${exam.periodId ? ` · ${escapeHtml(exam.periodId)}` : ''}</small></div></article>`).join('')}</div>` : '<p class="muted">Po dopsání písemky ji uzavři výslednou známkou.</p>'}
     </section></div>`;
 }
 
 function renderGrades() {
-  const overall = weightedAverage(state.grades);
+  const grades = currentGrades(state);
+  const attendance = currentAttendance(state);
+  const overall = weightedAverage(grades);
   const subjectCards = state.subjects.map((subject) => {
-    const grades = state.grades.filter((grade) => grade.subjectId === subject.id).sort((a, b) => b.date.localeCompare(a.date));
-    const average = weightedAverage(grades);
+    const subjectGrades = grades.filter((grade) => grade.subjectId === subject.id).sort((a, b) => b.date.localeCompare(a.date));
+    const average = weightedAverage(subjectGrades);
     const colors = subjectColor(subject.name);
     return `<article class="subject-card"><div class="subject-card-head"><span class="subject-mark" style="background:${colors.background};color:${colors.foreground}">${escapeHtml(subject.abbr)}</span><h3>${escapeHtml(subject.name)}</h3></div>
       <div class="average">${average === null ? '—' : average.toFixed(2).replace('.', ',')} <small>${average === null ? 'zatím bez průměru' : 'vážený průměr'}</small></div>
-      <div class="grade-list">${grades.length ? grades.map((grade) => `<div class="grade-row"><span class="grade-value">${escapeHtml(grade.value)}${grade.star ? '<span class="grade-star">*</span>' : ''}</span><span class="muted">${escapeHtml(grade.date ? formattedDate(grade.date) : '')}</span><span class="tag">váha ${escapeHtml(grade.weight)}</span></div>`).join('') : '<p class="muted">Zatím tu nejsou žádné známky.</p>'}</div>
-      <div class="button-row" style="margin-top:13px"><button class="secondary-button compact" type="button" data-action="add-grade" data-subject="${escapeHtml(subject.id)}">＋ Známka</button><button class="text-button compact" type="button" data-action="edit-subject" data-id="${escapeHtml(subject.id)}">Předmět</button></div>
+      <div class="grade-list">${subjectGrades.length ? subjectGrades.map((grade) => `<div class="grade-row"><span class="grade-value">${escapeHtml(grade.value)}${grade.star ? '<span class="grade-star">*</span>' : ''}</span><span class="muted">${escapeHtml(grade.date ? formattedDate(grade.date) : '')}</span><span class="tag">váha ${escapeHtml(grade.weight)}</span></div>`).join('') : '<p class="muted">Zatím tu nejsou žádné známky.</p>'}</div>
+      <div class="button-row" style="margin-top:13px"><button class="secondary-button compact" type="button" data-action="add-grade" data-subject="${escapeHtml(subject.id)}">+ Známka</button><button class="text-button compact" type="button" data-action="edit-subject" data-id="${escapeHtml(subject.id)}">Předmět</button></div>
     </article>`;
   }).join('');
-  return `<div class="page-heading"><div><div class="eyebrow">Malé kroky, velký přehled</div><h1>Známky</h1><p class="page-description">Vážené průměry se počítají automaticky.</p></div><div class="button-row"><button class="secondary-button" type="button" data-action="add-subject">＋ Předmět</button><button class="action-button" type="button" data-action="add-grade">＋ Známka</button></div></div>
-    <div class="grid"><section class="setting-card overall-card"><span class="muted">Celkový průměr</span><div class="average">${overall === null ? '—' : overall.toFixed(2).replace('.', ',')} <small>ze všech známek</small></div><small>Hvězdička je jen pro radost, výpočet nemění.</small></section>
-    <section class="setting-card"><h2>Jak počítáme průměr?</h2><p>Známka s vyšší vahou má větší vliv. Mínus (například 2−) znamená půl stupně navíc. Váha může být od 1 do 10.</p></section></div>
+  const absences = attendance.filter((record) => record.status === 'ABSENT').length;
+  const late = attendance.filter((record) => record.status === 'LATE').length;
+  const early = attendance.filter((record) => record.status === 'EARLY').length;
+  const attendanceCard = state.settings.attendance.enabled
+    ? `<section class="setting-card"><h2>Docházka</h2><p>Zapsané záznamy v aktuálním školním roce. Plánované absence se do přehledu promítnou po odučení hodiny.</p><div class="button-row"><span class="tag">Absence ${absences}</span><span class="tag">Pozdní ${late}</span><span class="tag">Brzké ${early}</span><span class="tag">Limit ${escapeHtml(state.settings.attendance.thresholdPercent)} %</span></div></section>`
+    : `<section class="setting-card"><h2>Docházka</h2><p>Sledování absence je vypnuté. Zapneš ho v Nastavení v části Školní rok a oblast.</p></section>`;
+  return `<div class="page-heading"><div><div class="eyebrow">${escapeHtml(state.settings.schoolYear)} · ${escapeHtml(state.settings.semester)}. pololetí</div><h1>Předměty</h1><p class="page-description">Průměry, vývoj známek a docházka na jednom místě.</p></div><div class="button-row"><button class="secondary-button" type="button" data-action="add-subject">+ Předmět</button><button class="action-button" type="button" data-action="add-grade">+ Známka</button></div></div>
+    <div class="grid"><section class="setting-card overall-card"><span class="muted">Celkový vážený průměr</span><div class="average">${overall === null ? '—' : overall.toFixed(2).replace('.', ',')} <small>z aktuálního pololetí</small></div><small>Hvězdička se do průměru nezapočítává.</small></section>
+    <section class="setting-card"><h2>Jak počítáme průměr?</h2><p>Známka s vyšší vahou má větší vliv. Mínus (například 2−) znamená půl stupně navíc. Váha může být od 1 do 10, hvězdička je jen poznámka.</p></section>
+    ${attendanceCard}</div>
     <div class="section-heading"><h2>Předměty</h2><span class="muted">${state.subjects.length} ${state.subjects.length === 1 ? 'předmět' : 'předmětů'}</span></div>
     <div class="grid">${subjectCards || '<div class="empty-state">Přidej první předmět.</div>'}</div>`;
 }
 
 function renderSettings() {
   const settings = state.settings;
-  const holidays = state.holidays.map((holiday, index) => `<div class="grade-row"><span>☀</span><span><strong>${escapeHtml(holiday.name)}</strong><small class="muted" style="display:block">${escapeHtml(holiday.from)} – ${escapeHtml(holiday.to)}</small></span><button class="danger-button compact" type="button" data-action="delete-holiday" data-index="${index}">Smazat</button></div>`).join('');
+  const holidays = state.holidays.map((holiday, index) => `<div class="grade-row"><span class="tag">${holiday.source === 'calendar' ? 'K' : 'R'}</span><span><strong>${escapeHtml(holiday.name)}</strong><small class="muted" style="display:block">${escapeHtml(holiday.from)} – ${escapeHtml(holiday.to)}</small></span><button class="danger-button compact" type="button" data-action="delete-holiday" data-index="${index}">Smazat</button></div>`).join('');
   const syncStatus = syncConflict ? 'Konflikt – vyžaduje kontrolu' : watchedFile ? 'Sledování souboru' : 'Pouze lokálně';
   return `<div class="page-heading"><div><div class="eyebrow">Podle tebe</div><h1>Nastavení</h1><p class="page-description">Tvá data zůstávají na tomto zařízení.</p></div><span class="sync-status">Pouze lokálně</span></div>
     <div class="grid">
-      <section class="setting-card"><h2>🔔 Upozornění</h2><p>Upozornění fungují, když máš Školníček otevřený. Prohlížeč je může zobrazit na ploše i mobilu.</p>
+      <section class="setting-card"><h2>Upozornění</h2><p>Upozornění fungují, když máš Školníček otevřený. Prohlížeč je může zobrazit na ploše i mobilu.</p>
         <label class="checkbox-field"><input type="checkbox" id="notifications-enabled" ${settings.notifications.enabled ? 'checked' : ''}> Povolit upozornění</label>
         <div class="field-grid"><div class="field"><label for="lesson-lead">Před hodinou (minuty)</label><input id="lesson-lead" type="number" min="0" max="60" value="${escapeHtml(settings.notifications.lessonLead ?? 5)}"></div><div class="field"><label for="test-reminder-hour">Písemka den předem (hodina)</label><input id="test-reminder-hour" type="number" min="8" max="23" value="${escapeHtml(settings.notifications.testReminderHour ?? 18)}"></div></div>
         <button class="secondary-button" type="button" data-action="save-notifications">Uložit upozornění</button> <button class="text-button" type="button" data-action="test-notification">Vyzkoušet</button>
       </section>
-      <section class="setting-card"><h2>🏖 Volno a prázdniny</h2><p>Přidej datum nebo rozsah dní bez výuky. Běžný rozvrh se tím nepřepíše.</p><button class="secondary-button" type="button" data-action="add-holiday">＋ Přidat volno</button><div class="divider"></div><div class="grade-list">${holidays || '<span class="muted">Zatím nemáš zadané žádné volno.</span>'}</div></section>
+      <section class="setting-card"><h2>Volno a prázdniny</h2><p>Přidej datum nebo rozsah dní bez výuky. Běžný rozvrh se tím nepřepíše.</p><button class="secondary-button" type="button" data-action="add-holiday">+ Přidat volno</button><div class="divider"></div><div class="grade-list">${holidays || '<span class="muted">Zatím nemáš zadané žádné volno.</span>'}</div></section>
     </div>
-    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>⏰ Zvonění a školní rok</h2><p>Výchozí časy hodin a poslední den školního roku.</p></div><button class="secondary-button" type="button" data-action="edit-settings">Upravit</button></div>
-      <div class="button-row">${settings.bells.slice(0, 6).map((bell) => `<span class="tag">H${bell.slot}: ${escapeHtml(bell.start)}–${escapeHtml(bell.end)}</span>`).join('')}</div><p style="margin-bottom:0">Konec školního roku: <strong>${escapeHtml(settings.schoolYearEnd ?? 'nenastaveno')}</strong></p>
+    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>Školní rok, oblast a zvonění</h2><p>Pololetí, kraj pro svátky a prázdniny, časy hodin včetně nulté hodiny.</p></div><button class="secondary-button" type="button" data-action="edit-settings">Upravit</button></div>
+      <div class="button-row"><span class="tag">${escapeHtml(settings.schoolYear)}</span><span class="tag">${escapeHtml(settings.semester)}. pololetí</span><span class="tag">${escapeHtml(regionLabel(settings.region))}</span><span class="tag">Docházka ${settings.attendance.enabled ? 'zapnutá' : 'vypnutá'}</span></div>
+      <div class="button-row" style="margin-top:9px">${settings.bells.map((bell) => `<span class="tag">H${bell.slot}: ${escapeHtml(bell.start)}–${escapeHtml(bell.end)}</span>`).join('')}</div>
+      <p style="margin-bottom:0">Konec 1. pololetí: <strong>${escapeHtml(settings.semesterBreak)}</strong> · konec školního roku: <strong>${escapeHtml(settings.schoolYearEnd)}</strong></p>
     </section>
-    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>📚 Výchozí rozvrh</h2><p>Uprav rozvrh pro vybraný všední den. Suplování ho nepřepíše.</p></div><button class="secondary-button" type="button" data-action="edit-default-schedule">Upravit rozvrh</button></div></section>
-    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>🔄 Synchronizace zařízení</h2><p>Bez cizího cloudového účtu. Použij záložní JSON nebo sdílený soubor přes Syncthing.</p></div><span class="sync-status">${syncStatus}</span></div>
+    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>Výchozí rozvrh</h2><p>Uprav rozvrh pro vybraný všední den. Suplování ho nepřepíše.</p></div><button class="secondary-button" type="button" data-action="edit-default-schedule">Upravit rozvrh</button></div></section>
+    <section class="setting-card" style="margin-top:14px"><div class="panel-heading"><div><h2>Synchronizace zařízení</h2><p>Bez cizího cloudového účtu. Použij záložní JSON nebo sdílený soubor přes Syncthing.</p></div><span class="sync-status">${syncStatus}</span></div>
       <div class="button-row"><button class="secondary-button" type="button" data-action="pair-device">Vygenerovat párovací kód</button><button class="secondary-button" type="button" data-action="receive-pair">Přijmout data z kódu</button><button class="secondary-button" type="button" data-action="choose-sync-file">Vybrat soubor pro Syncthing</button><button class="text-button" type="button" data-action="sync-now">Synchronizovat nyní</button></div>
       ${syncConflict ? '<div class="warning">Na zařízení i ve sdíleném souboru jsou změny. Vyber, kterou verzi chceš ponechat.<div class="button-row" style="margin-top:9px"><button class="secondary-button compact" type="button" data-action="take-remote">Načíst sdílený soubor</button><button class="text-button compact" type="button" data-action="sync-now">Ponechat toto zařízení</button></div></div>' : ''}
       ${watchedFile ? `<p class="muted">Soubor: <strong>${escapeHtml(watchedFile.name)}</strong>. Změny kontroluji, když je aplikace otevřená.</p>` : ''}
       <p><strong>Syncthing ve třech krocích:</strong> Ve Správci souborů otevři sdílenou složku Syncthingu, ulož do ní stažený soubor <code>rozvrh-data.json</code> a na druhém zařízení zvol stejný soubor. V podporovaném prohlížeči lze soubor také vybrat přímo výše. Jinde použij stažení a následný import zálohy.</p>
     </section>
-    <section class="setting-card" style="margin-top:14px"><h2>💾 Záloha a obnova</h2><p>Exportuj čitelný JSON a ulož ho třeba do složky synchronizované přes Syncthing. Import nahradí aktuální data.</p>
+    <section class="setting-card" style="margin-top:14px"><h2>Záloha a obnova</h2><p>Exportuj čitelný JSON a ulož ho třeba do složky synchronizované přes Syncthing. Import nahradí aktuální data.</p>
       <div class="button-row"><button class="action-button" type="button" data-action="export">Stáhnout zálohu</button><label class="secondary-button" for="import-file">Obnovit ze souboru<input class="hidden" id="import-file" type="file" accept="application/json,.json"></label><button class="text-button" type="button" data-action="reset-demo">Obnovit ukázková data</button></div>
     </section>`;
 }
@@ -293,7 +364,7 @@ function safeMainNode(node) {
     } else if (name === 'style') {
       const declarations = value.split(';').map((declaration) => declaration.trim()).filter(Boolean);
       const safeDeclarations = declarations.filter((declaration) =>
-        /^(?:margin-top:\d+px|display:block|background:hsl\(\d{1,3} 58% 90%\)|color:hsl\(\d{1,3} 52% 28%\))$/.test(declaration));
+        /^(?:margin-top:\d+px|display:block|background:hsl\(\d{1,3} 55% 90%\)|color:hsl\(\d{1,3} 50% 24%\))$/.test(declaration));
       if (safeDeclarations.length) safeNode.setAttribute('style', safeDeclarations.join(';'));
     }
   }
@@ -381,8 +452,8 @@ function openLessonForm(lesson = null, isExtra = false) {
     ${dialogTitle(current ? 'Úprava hodiny · jen tento den' : 'Mimořádná hodina')}
     <p class="muted">${escapeHtml(formattedDate(selectedDate))} · výchozí rozvrh zůstane beze změny.</p>
     ${current ? `<section class="detail-info"><span class="tag ${current.changed ? 'green' : ''}">${current.dropped ? 'Odpadá' : current.note ? 'Praktikum / suplování' : current.changed ? 'Suplování' : 'Pravidelná hodina'}</span><strong>${escapeHtml(subject.name)} · ${escapeHtml(subject.abbr)}</strong><small>${escapeHtml(current.start)}–${escapeHtml(current.end)} · ${escapeHtml(current.room || 'bez místnosti')} · ${escapeHtml(current.teacher || 'učitel není zadán')}</small>${relatedExams.length ? `<small>Písemky: ${relatedExams.map((exam) => escapeHtml(exam.title)).join(', ')}</small>` : '<small>K této hodině není připojená žádná písemka.</small>'}</section>` : ''}
-    <div class="field-grid"><div class="field"><label for="lesson-subject">Předmět</label><select id="lesson-subject" name="subjectId" required>${subjectOptions(current?.subjectId)}</select></div><div class="field"><label for="lesson-slot">Hodina</label><select id="lesson-slot" name="slot">${Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}" ${Number(current?.slot ?? 1) === i + 1 ? 'selected' : ''}>${i + 1}. hodina</option>`).join('')}</select></div></div>
-    <div class="field-grid"><div class="field"><label for="lesson-start">Začátek</label><input id="lesson-start" type="time" name="start" required value="${escapeHtml(current?.start ?? state.settings.bells.find((bell) => bell.slot === 1)?.start ?? '08:00')}"></div><div class="field"><label for="lesson-end">Konec</label><input id="lesson-end" type="time" name="end" required value="${escapeHtml(current?.end ?? state.settings.bells.find((bell) => bell.slot === 1)?.end ?? '08:45')}"></div></div>
+    <div class="field-grid"><div class="field"><label for="lesson-subject">Předmět</label><select id="lesson-subject" name="subjectId" required>${subjectOptions(current?.subjectId)}</select></div><div class="field"><label for="lesson-slot">Hodina</label><select id="lesson-slot" name="slot">${Array.from({ length: 10 }, (_, i) => `<option value="${i}" ${Number(current?.slot ?? 1) === i ? 'selected' : ''}>${i === 0 ? 'H0 · nultá hodina' : `${i}. hodina`}</option>`).join('')}</select></div></div>
+    <div class="field-grid"><div class="field"><label for="lesson-start">Začátek</label><input id="lesson-start" type="time" name="start" required value="${escapeHtml(current?.start ?? state.settings.bells.find((bell) => bell.slot === 0)?.start ?? '07:00')}"></div><div class="field"><label for="lesson-end">Konec</label><input id="lesson-end" type="time" name="end" required value="${escapeHtml(current?.end ?? state.settings.bells.find((bell) => bell.slot === 0)?.end ?? '07:45')}"></div></div>
     <div class="field-grid"><div class="field"><label for="lesson-teacher">Učitel</label><input id="lesson-teacher" name="teacher" maxlength="80" value="${escapeHtml(current?.teacher ?? '')}"></div><div class="field"><label for="lesson-room">Místnost</label><input id="lesson-room" name="room" maxlength="40" value="${escapeHtml(current?.room ?? '')}"></div></div>
     <div class="field"><label for="lesson-note">Poznámka (např. praktikum)</label><input id="lesson-note" name="note" maxlength="200" value="${escapeHtml(current?.note ?? '')}"></div>
     ${current && !isExtra ? '<label class="checkbox-field"><input type="checkbox" name="dropped" ' + (current.dropped ? 'checked' : '') + '> Tato hodina odpadá</label>' : ''}
@@ -398,11 +469,18 @@ function openHolidayForm() {
 }
 
 function openSettingsForm() {
-  showDialog(`<input type="hidden" name="formType" value="settings">${dialogTitle('Zvonění a školní rok')}
-    <div class="field"><label for="school-year-end">Konec školního roku</label><input id="school-year-end" type="date" name="schoolYearEnd" value="${escapeHtml(state.settings.schoolYearEnd ?? '')}"></div>
-    <div class="field-grid">${Array.from({ length: 9 }, (_, index) => {
-      const bell = state.settings.bells.find((item) => item.slot === index) ?? { start: '', end: '' };
-      return `<div class="field"><label>${index}. hodina</label><div class="field-grid"><input aria-label="Začátek ${index}. hodiny" type="time" name="bellStart${index}" value="${escapeHtml(bell.start)}"><input aria-label="Konec ${index}. hodiny" type="time" name="bellEnd${index}" value="${escapeHtml(bell.end)}"></div></div>`;
+  const settings = state.settings;
+  const regions = Object.entries(regionNames).map(([id, label]) => `<option value="${id}" ${settings.region === id ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  showDialog(`<input type="hidden" name="formType" value="settings">${dialogTitle('Školní rok, oblast a zvonění')}
+    <div class="field-grid"><div class="field"><label for="school-year-end">Konec školního roku</label><input id="school-year-end" type="date" name="schoolYearEnd" value="${escapeHtml(settings.schoolYearEnd)}"></div><div class="field"><label for="school-year">Školní rok</label><input id="school-year" name="schoolYear" pattern="[0-9]{4}/[0-9]{4}" value="${escapeHtml(settings.schoolYear)}"></div></div>
+    <div class="field-grid"><div class="field"><label for="semester">Pololetí</label><select id="semester" name="semester"><option value="1" ${settings.semester === 1 ? 'selected' : ''}>1. pololetí</option><option value="2" ${settings.semester === 2 ? 'selected' : ''}>2. pololetí</option></select></div><div class="field"><label for="semester-break">Konec 1. pololetí</label><input id="semester-break" type="date" name="semesterBreak" value="${escapeHtml(settings.semesterBreak)}"></div></div>
+    <div class="field-grid"><div class="field"><label for="region">Kraj pro svátky a prázdniny</label><select id="region" name="region"><option value="">Bez oblasti</option>${regions}</select></div><div class="field"><label for="spring-turnus">Turnus jarních prázdnin</label><select id="spring-turnus" name="springTurnus">${Array.from({ length: 7 }, (_, turnus) => `<option value="${turnus}" ${Number(settings.springTurnus) === turnus ? 'selected' : ''}>${turnus === 0 ? 'Výchozí podle kraje' : `${turnus}. turnus`}</option>`).join('')}</select></div></div>
+    <label class="checkbox-field"><input type="checkbox" name="attendanceEnabled" ${settings.attendance.enabled ? 'checked' : ''}> Sledovat docházku</label>
+    <div class="field-grid"><div class="field"><label for="attendance-scope">Období docházky</label><select id="attendance-scope" name="attendanceScope"><option value="SEMESTER" ${settings.attendance.scope === 'SEMESTER' ? 'selected' : ''}>Aktuální pololetí</option><option value="SCHOOL_YEAR" ${settings.attendance.scope === 'SCHOOL_YEAR' ? 'selected' : ''}>Celý školní rok</option></select></div><div class="field"><label for="attendance-limit">Limit absence (%)</label><input id="attendance-limit" type="number" min="0" max="100" name="attendanceThreshold" value="${escapeHtml(settings.attendance.thresholdPercent)}"></div></div>
+    <div class="field-grid">${Array.from({ length: 10 }, (_, index) => {
+      const bell = settings.bells.find((item) => item.slot === index) ?? { start: '', end: '' };
+      const label = index === 0 ? 'H0 · nultá hodina' : `${index}. hodina`;
+      return `<div class="field"><label>${label}</label><div class="field-grid"><input aria-label="Začátek ${label}" type="time" name="bellStart${index}" value="${escapeHtml(bell.start)}"><input aria-label="Konec ${label}" type="time" name="bellEnd${index}" value="${escapeHtml(bell.end)}"></div></div>`;
     }).join('')}</div>${dialogActions('Uložit nastavení')}`);
 }
 
@@ -410,17 +488,17 @@ function openScheduleForm(weekday = null) {
   const dateWeekday = parseDate(selectedDate).getDay();
   const selectedWeekday = weekday ?? (dateWeekday >= 1 && dateWeekday <= 5 ? dateWeekday : 1);
   const lessons = state.schedule.filter((lesson) => lesson.weekday === selectedWeekday);
-  const rows = Array.from({ length: 9 }, (_, index) => {
-    const slot = index + 1;
+  const rows = Array.from({ length: 10 }, (_, slot) => {
     const lesson = lessons.find((item) => item.slot === slot);
     const bell = state.settings.bells.find((item) => item.slot === slot) ?? {
       start: `${String(7 + slot).padStart(2, '0')}:00`,
       end: `${String(7 + slot).padStart(2, '0')}:45`,
     };
+    const label = slot === 0 ? 'H0 · nultá hodina' : `${slot}. hodina`;
     return `<div class="default-schedule-row" draggable="true" data-default-row="${slot}">
-      <div class="default-row-handle" data-default-drag>⠿ <span>${slot}. hodina · přetáhni pro prohození</span></div>
+      <div class="default-row-handle" data-default-drag>⠿ <span>${label} · přetáhni pro prohození</span></div>
       <div class="field-grid default-row-fields">
-      <div class="field"><label for="default-subject-${slot}">${slot}. hodina · předmět</label><select id="default-subject-${slot}" name="subject${slot}"><option value="">Bez hodiny</option>${subjectOptions(lesson?.subjectId)}</select></div>
+      <div class="field"><label for="default-subject-${slot}">${label} · předmět</label><select id="default-subject-${slot}" name="subject${slot}"><option value="">Bez hodiny</option>${subjectOptions(lesson?.subjectId)}</select></div>
       <div class="field-grid"><div class="field"><label for="default-start-${slot}">Od</label><input id="default-start-${slot}" type="time" name="start${slot}" value="${escapeHtml(lesson?.start ?? bell.start)}"></div><div class="field"><label for="default-end-${slot}">Do</label><input id="default-end-${slot}" type="time" name="end${slot}" value="${escapeHtml(lesson?.end ?? bell.end)}"></div></div>
       <div class="field-grid"><div class="field"><label for="default-teacher-${slot}">Učitel</label><input id="default-teacher-${slot}" name="teacher${slot}" maxlength="80" value="${escapeHtml(lesson?.teacher ?? '')}"></div><div class="field"><label for="default-room-${slot}">Místnost</label><input id="default-room-${slot}" name="room${slot}" maxlength="40" value="${escapeHtml(lesson?.room ?? '')}"></div></div>
       </div>
@@ -480,7 +558,8 @@ function handleFormSubmit(event) {
     const match = getScheduleForDate(state, date).lessons.find((lesson) => !lesson.dropped && lesson.subjectId === subjectId);
     const record = {
       id: existing?.id ?? crypto.randomUUID(), title: data.get('title').trim(), description: data.get('description').trim(),
-      subjectId, date, lessonId: match?.sourceId ?? null,
+      subjectId, date, lessonId: match?.sourceId ?? null, gradeId: existing?.gradeId ?? null,
+      periodId: periodIdFor(state.settings),
     };
     if (existing) Object.assign(existing, record);
     else state.exams.push(record);
@@ -490,7 +569,7 @@ function handleFormSubmit(event) {
     const grade = {
       id: crypto.randomUUID(), subjectId: data.get('subjectId'), value: data.get('value'),
       weight: Math.min(10, Math.max(1, Number(data.get('weight')))), star: data.get('star') === 'on',
-      date: data.get('date') || selectedDate,
+      date: data.get('date') || selectedDate, periodId: periodIdFor(state.settings),
     };
     state.grades.push(grade);
     if (exam) exam.gradeId = grade.id;
@@ -520,19 +599,33 @@ function handleFormSubmit(event) {
       showToast('Datum „od“ nemůže být po datu „do“.');
       return;
     }
-    state.holidays.push({ from, to, name: data.get('name').trim() });
+    state.holidays.push({ from, to, name: data.get('name').trim(), source: '' });
     showToast('Volno přidáno do kalendáře.');
   } else if (type === 'settings') {
-    state.settings.schoolYearEnd = data.get('schoolYearEnd');
-    state.settings.bells = Array.from({ length: 9 }, (_, slot) => ({
+    const schoolYearEnd = data.get('schoolYearEnd');
+    const schoolYear = data.get('schoolYear').trim();
+    if (!/^\d{4}\/\d{4}$/.test(schoolYear)) {
+      showToast('Školní rok zadej ve formátu 2025/2026.');
+      return;
+    }
+    state.settings.schoolYearEnd = schoolYearEnd;
+    state.settings.schoolYear = schoolYear;
+    state.settings.semester = Number(data.get('semester')) === 2 ? 2 : 1;
+    state.settings.semesterBreak = data.get('semesterBreak');
+    state.settings.region = data.get('region');
+    state.settings.springTurnus = Math.min(6, Math.max(0, Number(data.get('springTurnus'))));
+    state.settings.attendance.enabled = data.get('attendanceEnabled') === 'on';
+    state.settings.attendance.scope = data.get('attendanceScope') === 'SCHOOL_YEAR' ? 'SCHOOL_YEAR' : 'SEMESTER';
+    state.settings.attendance.thresholdPercent = Math.min(100, Math.max(0, Number(data.get('attendanceThreshold'))));
+    state.settings.bells = Array.from({ length: 10 }, (_, slot) => ({
       slot, start: data.get(`bellStart${slot}`), end: data.get(`bellEnd${slot}`),
     })).filter((bell) => bell.start && bell.end);
-    showToast('Nastavení zvonění uloženo.');
+    showToast('Nastavení školního roku a zvonění uloženo.');
   } else if (type === 'defaultSchedule') {
     const weekday = Number(data.get('weekday'));
     const previousLessons = state.schedule.filter((lesson) => lesson.weekday === weekday);
     const nextLessons = [];
-    for (let slot = 1; slot <= 9; slot += 1) {
+    for (let slot = 0; slot <= 9; slot += 1) {
       const subjectId = data.get(`subject${slot}`);
       if (!subjectId) continue;
       const start = data.get(`start${slot}`);
@@ -572,7 +665,7 @@ async function importFile(file, expectedCode = '') {
     if (!isValidBackup(imported)) throw new Error('Záloha nemá očekávaný formát.');
     if (expectedCode && imported.pairingCode !== expectedCode) throw new Error('Párovací kód nesouhlasí s vybraným souborem.');
     delete imported.pairingCode;
-    state = imported;
+    state = normalizeState(imported);
     syncConflict = false;
     if (watchedFile && watchedFile.name === file.name) watchedFileTimestamp = file.lastModified;
     save();
@@ -782,6 +875,8 @@ document.addEventListener('click', (event) => {
       weekStart = mondayOf(parseDate(selectedDate));
       showHolidaySchedule = false;
       render();
+    } else if (action === 'print-week') {
+      window.print();
     } else if (action === 'week-prev' || action === 'week-next') {
       weekStart = addDays(weekStart, action === 'week-prev' ? -7 : 7);
       selectedDate = dateISO(addDays(weekStart, Math.max(0, (parseDate(selectedDate) - weekStart) / 86_400_000)));
@@ -818,7 +913,7 @@ document.addEventListener('click', (event) => {
     } else if (action === 'export') exportData();
     else if (action === 'reset-demo') {
       if (confirm('Opravdu nahradit svá data ukázkovým rozvrhem?')) {
-        state = createDemoState(); save(); render(); showToast('Ukázková data jsou připravena.');
+        state = normalizeState(createDemoState()); save(); render(); showToast('Ukázková data jsou připravena.');
       }
     } else if (action === 'save-notifications') {
       const enabled = document.querySelector('#notifications-enabled').checked;

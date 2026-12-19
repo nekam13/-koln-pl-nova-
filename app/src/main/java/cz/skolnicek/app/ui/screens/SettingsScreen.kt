@@ -2,7 +2,9 @@
 
 package cz.skolnicek.app.ui.screens
 
+import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,8 +39,10 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
@@ -59,10 +63,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +88,7 @@ import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
 import cz.skolnicek.app.data.sync.SyncState
+import cz.skolnicek.app.pdf.SchedulePdfExporter
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.CardTitle
@@ -99,6 +106,7 @@ import cz.skolnicek.app.ui.dialogs.PlannedAbsenceDialog
 import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private enum class SettingsPage(val title: String, val subtitle: String) {
     OVERVIEW("Nastavení", "Vše důležité na jednom místě."),
@@ -111,6 +119,8 @@ private enum class SettingsPage(val title: String, val subtitle: String) {
 @Composable
 fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
     val state = ui.state
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val notifications = state.settings.notifications
     var pageName by rememberSaveable { mutableStateOf(SettingsPage.OVERVIEW.name) }
     val page = SettingsPage.entries.firstOrNull { it.name == pageName } ?: SettingsPage.OVERVIEW
@@ -155,6 +165,11 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         uri?.let { viewModel.exportBackup(it) }
+    }
+    val createSchedulePdf = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        uri?.let { viewModel.exportSchedulePdf(it, ui.weekStart) }
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importBackup(it) }
@@ -622,6 +637,56 @@ fun SettingsScreen(ui: UiState, viewModel: MainViewModel) {
             }
         }
 
+        }
+
+        if (page == SettingsPage.SYNC) {
+        item {
+            SectionCard {
+                CardTitle(Icons.Rounded.PictureAsPdf, "Rozvrh do PDF")
+                Text(
+                    "Ulož nebo sdílej celý týden pondělí–pátek jako přehlednou mřížku na šířku. Týden odpovídá aktuálně zvolenému dni v Rozvrhu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Button(onClick = { createSchedulePdf.launch(SchedulePdfExporter.fileName(ui.weekStart)) }) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Uložit PDF")
+                    }
+                    FilledTonalButton(onClick = {
+                        scope.launch {
+                            val uri = viewModel.prepareSchedulePdf(ui.weekStart)
+                            if (uri != null) {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = SchedulePdfExporter.MIME_TYPE
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(intent, "Sdílet rozvrh"))
+                                }.onFailure {
+                                    Toast.makeText(context, "Sdílení PDF se nepodařilo otevřít.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sdílet PDF")
+                    }
+                }
+                Text(
+                    "PDF obsahuje časy hodin, předměty, učitele, místnosti, suplování i odpadlé hodiny a stručnou legendu.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
         }
 
         if (page == SettingsPage.SCHOOL) {
