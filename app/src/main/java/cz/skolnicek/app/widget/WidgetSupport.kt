@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import cz.skolnicek.app.SkolnicekApp
 import cz.skolnicek.app.data.model.AppState
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal object WidgetRepository {
     suspend fun state(context: Context): AppState = try {
-        (context.applicationContext as SkolnicekApp).container.repository.snapshot()
+        withTimeoutOrNull(4_000) {
+            (context.applicationContext as SkolnicekApp).container.repository.snapshot()
+        } ?: AppState()
     } catch (_: Exception) {
         AppState()
     }

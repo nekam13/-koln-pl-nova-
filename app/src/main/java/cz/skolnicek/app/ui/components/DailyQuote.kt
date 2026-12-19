@@ -53,7 +53,7 @@ fun DailyQuoteFooter(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
             Text(

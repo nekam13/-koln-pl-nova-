@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import cz.skolnicek.app.ui.theme.isDarkSurface
 
 data class FabMenuAction(
     val label: String,
@@ -29,10 +30,16 @@ data class FabMenuAction(
 
 @Composable
 fun FabScrim(onDismiss: () -> Unit) {
+    val dark = isDarkSurface()
+    val scrim = if (dark) {
+        MaterialTheme.colorScheme.scrim.copy(alpha = 0.58f)
+    } else {
+        MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.66f)
+    }
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+            .background(scrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -64,12 +71,27 @@ fun ExpandableFabMenu(
                 Icon(
                     Icons.Rounded.Add,
                     contentDescription = contentDescription,
+                    tint = if (expanded) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
                     modifier = Modifier.rotate(45f * checkedProgress),
                 )
             }
         },
     ) {
-        actions.forEach { action ->
+        actions.forEachIndexed { index, action ->
+            val container = when (index % 3) {
+                0 -> MaterialTheme.colorScheme.primaryContainer
+                1 -> MaterialTheme.colorScheme.tertiaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            }
+            val content = when (index % 3) {
+                0 -> MaterialTheme.colorScheme.onPrimaryContainer
+                1 -> MaterialTheme.colorScheme.onTertiaryContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            }
             FloatingActionButtonMenuItem(
                 onClick = {
                     onExpandedChange(false)
@@ -77,6 +99,8 @@ fun ExpandableFabMenu(
                 },
                 icon = { Icon(action.icon, contentDescription = null) },
                 text = { Text(action.label) },
+                containerColor = container,
+                contentColor = content,
             )
         }
     }
