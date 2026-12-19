@@ -31,6 +31,7 @@ import cz.skolnicek.app.data.model.ScheduleEngine
 import cz.skolnicek.app.ui.components.DateField
 import cz.skolnicek.app.ui.components.DropdownField
 import java.time.LocalDate
+import cz.skolnicek.app.util.Czech
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +75,7 @@ fun PlannedAbsenceDialog(
                 DropdownField(
                     label = "Hodina",
                     selected = slot,
-                    options = listOf<Pair<Int?, String>>(null to "Všechny hodiny") + (0..9).map { it to slotLabel(it) },
+                    options = listOf<Pair<Int?, String>>(null to "Všechny hodiny") + (0..9).map { it to Czech.slotLabel(it) },
                     onSelect = { slot = it },
                 )
                 OutlinedTextField(
@@ -130,7 +131,7 @@ fun AttendanceRecordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "$subjectName · ${ScheduleEngine.formattedDateShort(LocalDate.parse(record.date))}",
+                    "$subjectName · ${ScheduleEngine.parseDate(record.date)?.let(ScheduleEngine::formattedDateShort) ?: record.date}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text("Stav", style = MaterialTheme.typography.labelMedium)
@@ -183,5 +184,3 @@ fun AttendanceRecordDialog(
         },
     )
 }
-
-private fun slotLabel(slot: Int): String = if (slot == 0) "H0 (nultá hodina)" else "H$slot"

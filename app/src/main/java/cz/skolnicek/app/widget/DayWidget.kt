@@ -32,6 +32,7 @@ import cz.skolnicek.app.MainActivity
 import cz.skolnicek.app.data.model.DayWidgetContent
 import cz.skolnicek.app.data.model.WidgetActivityRow
 import cz.skolnicek.app.data.model.WidgetContentBuilder
+import cz.skolnicek.app.util.Czech
 import cz.skolnicek.app.data.model.WidgetLessonRow
 import java.time.LocalDate
 
@@ -73,7 +74,7 @@ private fun DayBody(content: DayWidgetContent) {
                 )
                 Text(
                     when {
-                        content.lessonCount > 0 -> "${content.lessonCount} ${lessonWord(content.lessonCount)}"
+                        content.lessonCount > 0 -> "${content.lessonCount} ${Czech.lessons(content.lessonCount)}"
                         content.holidayName != null -> "Volno"
                         content.emptyTitle != null -> content.emptyTitle
                         else -> "Bez výuky"
@@ -339,10 +340,4 @@ private fun ActivityRow(row: WidgetActivityRow) {
             }
         }
     }
-}
-
-private fun lessonWord(count: Int): String = when (count) {
-    1 -> "hodina"
-    in 2..4 -> "hodiny"
-    else -> "hodin"
 }

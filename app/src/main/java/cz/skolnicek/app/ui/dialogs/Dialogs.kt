@@ -18,9 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,6 +80,7 @@ import cz.skolnicek.app.ui.components.dropTarget
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.roundToInt
+import cz.skolnicek.app.util.Czech
 
 @Composable
 fun LessonEditorSheet(
@@ -113,6 +113,7 @@ fun LessonEditorSheet(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        scrimColor = BottomSheetDefaults.ScrimColor,
     ) {
         Column(
             modifier = Modifier
@@ -170,7 +171,7 @@ fun LessonEditorSheet(
             DropdownField(
                 label = "Hodina",
                 selected = slot,
-                options = (0..9).map { it to slotLabel(it) },
+                options = (0..9).map { it to Czech.slotLabel(it) },
                 onSelect = { newSlot ->
                     slot = newSlot
                     bellFor(bells, newSlot)?.let {
@@ -352,6 +353,7 @@ fun ExamDialog(
                             date = date,
                             lessonId = lessonId,
                             gradeId = exam?.gradeId,
+                            periodId = exam?.periodId.orEmpty(),
                         ),
                     )
                 },
@@ -642,6 +644,7 @@ fun ActivityDialog(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        scrimColor = BottomSheetDefaults.ScrimColor,
     ) {
         Column(
             modifier = Modifier
@@ -924,7 +927,7 @@ fun SchoolSettingsDialog(
                 )
                 rows.forEachIndexed { index, bell ->
                     HorizontalDivider()
-                    Text(slotLabel(index), style = MaterialTheme.typography.labelMedium)
+                    Text(Czech.slotLabel(index), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TimeField(
                             "Začátek",
@@ -1060,6 +1063,7 @@ fun DefaultScheduleDialog(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        scrimColor = BottomSheetDefaults.ScrimColor,
     ) {
         Column(
             modifier = Modifier
@@ -1101,14 +1105,14 @@ fun DefaultScheduleDialog(
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                slotLabel(slot),
+                                Czech.slotLabel(slot),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                             )
                             DragHandle(
                                 state = dragState,
-                                item = DragItem(DragKind.SLOT, "slot:$slot", slotLabel(slot)),
+                                item = DragItem(DragKind.SLOT, "slot:$slot", Czech.slotLabel(slot)),
                             )
                         }
                         DropdownField(
@@ -1166,7 +1170,7 @@ fun DefaultScheduleDialog(
                             (row.start.isBlank() || row.end.isBlank() || row.start >= row.end)
                     }
                     if (invalid != null) {
-                        error = "Zkontroluj čas: ${slotLabel(invalid.index)}."
+                        error = "Zkontroluj čas: ${Czech.slotLabel(invalid.index)}."
                         return@Button
                     }
                     val result = rows.mapIndexedNotNull { index, row ->
@@ -1210,8 +1214,6 @@ private fun buildRows(weekday: Int, lessons: List<Lesson>, bells: List<Bell>): L
 
 private fun bellFor(bells: List<Bell>, slot: Int): Bell? = bells.firstOrNull { it.slot == slot }
 
-private fun slotLabel(slot: Int): String =
-    if (slot == 0) "H0 (nultá hodina)" else "H$slot"
 
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

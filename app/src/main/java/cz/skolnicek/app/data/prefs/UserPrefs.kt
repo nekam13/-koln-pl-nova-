@@ -66,7 +66,11 @@ class UserPrefs(private val context: Context) {
             ?: AccentChoice.DYNAMIC
         UserSettings(
             themeMode = ThemeMode.entries.firstOrNull { it.name == preferences[Keys.THEME] } ?: ThemeMode.SYSTEM,
-            accent = if (dynamicColor) AccentChoice.DYNAMIC else storedAccent,
+            accent = if (dynamicColor) {
+                AccentChoice.DYNAMIC
+            } else {
+                storedAccent.takeIf { it != AccentChoice.DYNAMIC } ?: AccentChoice.TEAL
+            },
             dynamicColor = dynamicColor,
             syncUri = preferences[Keys.SYNC_URI],
             syncName = preferences[Keys.SYNC_NAME],

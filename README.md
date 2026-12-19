@@ -13,7 +13,7 @@ Původní webový/PWA prototyp zůstává v `legacy-web/` jako referenční impl
 </p>
 
 <p align="center">
-  <a href="orion-store.json"><img src="https://img.shields.io/badge/Orion_Store-1.0.6-5B6BB5?style=flat-square" alt="Orion Store"></a>
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=orbit%3Agithub.com%2Fnekam13%2Fskolni-planovac-md3"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store"></a>
 </p>
 
 ## Co aplikace umí
@@ -173,18 +173,8 @@ Lokální build bez `keystore.properties` použije debug podpis jen pro vývoj. 
 
 ## Testy
 
-- 138 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 150 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny, chování při volnu, turnusy jarních prázdnin, výběr citátu dne a obsah obou widgetů.
-
-## Orion Store
-
-Aplikace je připravená k zařazení do [Orion Store](https://github.com/RookieEnough/Orion-Store). Repozitář obsahuje:
-
-- [`orion-store.json`](orion-store.json) – hotový záznam do katalogu `apps.json`.
-- [`docs/ORION_STORE.md`](docs/ORION_STORE.md) – kontrolní seznam, postup podání a ověření APK.
-- `assets/icon-512.png`, `assets/screenshots/` a `assets/feature-graphic.png` – ikona, screenshoty a promo grafika.
-
-Release musí mít tag `v1.0.6` a asset `skolnicek-1.0.6.apk`, aby ho Orion našel podle `releaseKeyword: "skolnicek"`.
 
 ## Omezení
 

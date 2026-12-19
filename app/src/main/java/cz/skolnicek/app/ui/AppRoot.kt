@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import cz.skolnicek.app.data.sync.SyncState
 import cz.skolnicek.app.ui.screens.ExamsScreen
+import cz.skolnicek.app.ui.components.MaxWidthContent
 import cz.skolnicek.app.ui.components.expressiveShape
 import cz.skolnicek.app.ui.screens.OnboardingScreen
 import cz.skolnicek.app.ui.screens.ScheduleScreen
@@ -78,6 +80,12 @@ enum class Screen(val label: String, val icon: ImageVector) {
 @Composable
 fun AppRoot(viewModel: MainViewModel) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    if (!ui.loaded) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularWavyProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     if (!ui.onboardingDone) {
         OnboardingScreen(ui, viewModel)
         return
@@ -85,8 +93,10 @@ fun AppRoot(viewModel: MainViewModel) {
     var screenName by rememberSaveable { mutableStateOf(Screen.SCHEDULE.name) }
     val screen = Screen.entries.firstOrNull { it.name == screenName } ?: Screen.SCHEDULE
     val snackbar = remember { SnackbarHostState() }
+    val saveableStateHolder = rememberSaveableStateHolder()
     val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
-    val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val rail = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val split = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbar.showSnackbar(message) }
@@ -155,13 +165,13 @@ fun AppRoot(viewModel: MainViewModel) {
             )
         },
         bottomBar = {
-            if (!wide) {
+            if (!rail) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     Screen.entries.forEach { item ->
                         NavigationBarItem(
                             selected = screen == item,
                             onClick = { screenName = item.name },
-                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            icon = { Icon(item.icon, contentDescription = null) },
                             label = { Text(item.label) },
                         )
                     }
@@ -171,34 +181,49 @@ fun AppRoot(viewModel: MainViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Row(Modifier.padding(padding).fillMaxSize()) {
-            if (wide) {
+            if (rail) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     Spacer(Modifier.height(8.dp))
                     Screen.entries.forEach { item ->
                         NavigationRailItem(
                             selected = screen == item,
                             onClick = { screenName = item.name },
-                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            icon = { Icon(item.icon, contentDescription = null) },
                             label = { Text(item.label) },
                         )
                     }
                 }
             }
-            AnimatedContent(
-                targetState = screen,
-                modifier = Modifier.weight(1f).fillMaxSize(),
-                transitionSpec = {
-                    (fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(220), initialScale = 0.985f))
-                        .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.99f))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "screen-transition",
-            ) { target ->
-                when (target) {
-                    Screen.SCHEDULE -> ScheduleScreen(ui, viewModel, wide)
-                    Screen.EXAMS -> ExamsScreen(ui, viewModel)
-                    Screen.SUBJECTS -> SubjectsScreen(ui, viewModel, wide)
-                    Screen.SETTINGS -> SettingsScreen(ui, viewModel)
+            val content: @Composable (Modifier) -> Unit = { contentModifier ->
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = contentModifier,
+                    transitionSpec = {
+                        (fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(220), initialScale = 0.985f))
+                            .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.99f))
+                            .using(SizeTransform(clip = false))
+                    },
+                    label = "screen-transition",
+                ) { target ->
+                    if (target == Screen.SETTINGS) {
+                        SettingsScreen(ui, viewModel)
+                    } else {
+                        saveableStateHolder.SaveableStateProvider(target.name) {
+                            when (target) {
+                                Screen.SCHEDULE -> ScheduleScreen(ui, viewModel, split)
+                                Screen.EXAMS -> ExamsScreen(ui, viewModel)
+                                Screen.SUBJECTS -> SubjectsScreen(ui, viewModel, split)
+                                Screen.SETTINGS -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+            if (split) {
+                content(Modifier.weight(1f).fillMaxSize())
+            } else {
+                MaxWidthContent(Modifier.weight(1f), maxWidth = 720.dp) {
+                    content(Modifier.fillMaxSize())
                 }
             }
         }

@@ -62,6 +62,7 @@ class SyncManager(
     private var debounceJob: Job? = null
     private var watcherJob: Job? = null
     private var lastSeenModified: Long = -1L
+    private var lastSeenLength: Long = -1L
 
     var stateProvider: (suspend () -> AppState)? = null
     var remoteApplier: (suspend (AppState) -> Unit)? = null
@@ -93,18 +94,22 @@ class SyncManager(
         if (watcherJob?.isActive == true) return
         watcherJob = scope.launch {
             while (isActive) {
-                delay(5_000)
+                delay(30_000)
                 val settings = prefs.current()
                 val uriString = settings.syncUri ?: continue
                 val uri = Uri.parse(uriString)
                 try {
-                    val modified = DocumentFile.fromSingleUri(context, uri)?.lastModified() ?: 0L
+                    val document = DocumentFile.fromSingleUri(context, uri)
+                    val modified = document?.lastModified() ?: 0L
+                    val length = document?.length() ?: -1L
                     if (modified != 0L && modified == lastSeenModified) continue
+                    if (modified == 0L && length > 0 && length == lastSeenLength) continue
                     val remoteText = readRemoteText(uri)
                     if (remoteText.isBlank()) continue
                     val remote = runCatching { BackupCodec.decode(remoteText) }.getOrNull() ?: continue
                     val remoteHash = sha256(BackupCodec.encodeCompact(remote))
                     lastSeenModified = modified
+                    lastSeenLength = length
                     if (remoteHash == settings.lastSyncHash) continue
                     sync()
                 } catch (_: Exception) {
@@ -119,8 +124,10 @@ class SyncManager(
         prefs.setSyncFile(uri.toString(), displayName ?: uri.lastPathSegment ?: SYNC_FILE_NAME)
         _status.value = SyncStatus(SyncState.CONNECTED, displayName, 0L, null)
         lastSeenModified = -1L
+        lastSeenLength = -1L
         scheduleBackgroundSync()
-        sync(manual = true)
+        startWatcher()
+        sync()
     }
 
     suspend fun attachFolder(treeUri: Uri) {
@@ -140,22 +147,33 @@ class SyncManager(
         prefs.setSyncFile(file.uri.toString(), file.name ?: SYNC_FILE_NAME)
         _status.value = SyncStatus(SyncState.CONNECTED, file.name, 0L, null)
         lastSeenModified = -1L
+        lastSeenLength = -1L
         scheduleBackgroundSync()
-        sync(manual = true)
+        startWatcher()
+        sync()
     }
 
     suspend fun disconnect() {
         prefs.clearSyncFile()
         lastSeenModified = -1L
-        runCatching { WorkManager.getInstance(context).cancelUniqueWork(BACKGROUND_SYNC) }
+        lastSeenLength = -1L
+        watcherJob?.cancel()
+        watcherJob = null
+        try {
+            WorkManager.getInstance(context).cancelUniqueWork(BACKGROUND_SYNC)
+        } catch (_: Exception) {
+            // WorkManager nemusí být v testech inicializovaný.
+        }
         _status.value = SyncStatus(SyncState.LOCAL_ONLY)
     }
 
     private fun scheduleBackgroundSync() {
         val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build()
-        runCatching {
+        try {
             WorkManager.getInstance(context)
                 .enqueueUniquePeriodicWork(BACKGROUND_SYNC, ExistingPeriodicWorkPolicy.UPDATE, request)
+        } catch (_: Exception) {
+            // WorkManager nemusí být v testech inicializovaný.
         }
     }
 
@@ -174,7 +192,7 @@ class SyncManager(
         }
     }
 
-    suspend fun sync(manual: Boolean = false, preferLocal: Boolean = false, preferRemote: Boolean = false): SyncResult {
+    suspend fun sync(preferLocal: Boolean = false, preferRemote: Boolean = false): SyncResult {
         val settings = prefs.current()
         val uriString = settings.syncUri
         if (uriString == null) {
@@ -250,7 +268,7 @@ class SyncManager(
         }
     }
 
-    suspend fun applyRemoteManually(): SyncResult = sync(manual = true, preferRemote = true)
+    suspend fun applyRemoteManually(): SyncResult = sync(preferRemote = true)
 
     private suspend fun writeLocal(uri: Uri, state: AppState, hash: String, settings: cz.skolnicek.app.data.prefs.UserSettings): SyncResult {
         return try {

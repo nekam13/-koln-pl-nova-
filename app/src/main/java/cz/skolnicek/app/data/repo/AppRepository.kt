@@ -24,6 +24,7 @@ import cz.skolnicek.app.data.model.AttendanceEngine
 import cz.skolnicek.app.data.model.AttendanceSettings
 import cz.skolnicek.app.data.model.AttendanceStatus
 import cz.skolnicek.app.data.model.AppState
+import cz.skolnicek.app.data.model.BackupCodec
 import cz.skolnicek.app.data.model.Bell
 import cz.skolnicek.app.data.model.CzechCalendar
 import cz.skolnicek.app.data.model.DayException
@@ -104,7 +105,7 @@ class AppRepository(private val db: AppDatabase) {
                 revision = current.revision + 1,
             )
             val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(stamped)
-            persist(stamped, markers)
+            persist(stamped, markers, current)
             _state.value = stamped
             _demoPresent.value = hasDemoItems(markers)
             initialized = true
@@ -119,7 +120,7 @@ class AppRepository(private val db: AppDatabase) {
         mutex.withLock {
             val normalized = remote.normalized()
             val markers = dao.demoMarkers().map { it.key }.toSet() intersect keysOf(normalized)
-            persist(normalized, markers)
+            persist(normalized, markers, if (initialized) _state.value else null)
             _state.value = normalized
             _demoPresent.value = hasDemoItems(markers)
             initialized = true
@@ -133,7 +134,7 @@ class AppRepository(private val db: AppDatabase) {
                 updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
                 revision = current.revision + 1,
             )
-            persist(stamped, emptySet())
+            persist(stamped, emptySet(), current)
             _state.value = stamped
             _demoPresent.value = false
             initialized = true
@@ -174,6 +175,12 @@ class AppRepository(private val db: AppDatabase) {
     // ------------------------------------------------------------------ rozvrh
 
     suspend fun saveDefaultDay(weekday: Int, lessons: List<Lesson>) = update { state ->
+        require(lessons.map { it.id }.toSet().size == lessons.size) {
+            "Dvě hodiny mají stejné ID."
+        }
+        require(lessons.map { it.slot }.toSet().size == lessons.size) {
+            "Dvě hodiny mají stejný den a slot."
+        }
         state.copy(schedule = state.schedule.filterNot { it.weekday == weekday } + lessons)
     }
 
@@ -204,21 +211,43 @@ class AppRepository(private val db: AppDatabase) {
     suspend fun moveLesson(date: LocalDate, sourceId: String, targetId: String) = update { state ->
         val from = ScheduleEngine.findLesson(state, date, sourceId)
         val to = ScheduleEngine.findLesson(state, date, targetId)
-        if (from == null || to == null || sourceId == targetId) return@update state
-        val duration = ScheduleEngine.minutesOfDay(from.end) - ScheduleEngine.minutesOfDay(from.start)
-        val endMinutes = ScheduleEngine.minutesOfDay(to.start) + duration
-        if (endMinutes <= 0 || endMinutes >= 24 * 60) return@update state
-        val end = "%02d:%02d".format(endMinutes / 60, endMinutes % 60)
-        applyLessonChange(
+        if (from == null || to == null || sourceId == targetId || from.slot == to.slot) return@update state
+
+        fun endAt(start: String, duration: Int): String? {
+            val startMinutes = ScheduleEngine.minutesOfDay(start)
+            if (startMinutes == Int.MAX_VALUE) return null
+            val endMinutes = startMinutes + duration
+            if (endMinutes <= 0 || endMinutes >= 24 * 60) return null
+            return "%02d:%02d".format(endMinutes / 60, endMinutes % 60)
+        }
+
+        val fromDuration = ScheduleEngine.minutesOfDay(from.end) - ScheduleEngine.minutesOfDay(from.start)
+        val toDuration = ScheduleEngine.minutesOfDay(to.end) - ScheduleEngine.minutesOfDay(to.start)
+        val fromEnd = endAt(to.start, fromDuration) ?: return@update state
+        val toEnd = endAt(from.start, toDuration) ?: return@update state
+        val moved = applyLessonChange(
             state,
             date,
             LessonChange(
-                sourceId = from.sourceId,
+                id = if (from.extra) from.id else null,
+                sourceId = if (from.extra) null else from.sourceId,
                 start = to.start,
-                end = end,
+                end = fromEnd,
                 slot = to.slot,
             ),
-            extra = false,
+            extra = from.extra,
+        )
+        applyLessonChange(
+            moved,
+            date,
+            LessonChange(
+                id = if (to.extra) to.id else null,
+                sourceId = if (to.extra) null else to.sourceId,
+                start = from.start,
+                end = toEnd,
+                slot = from.slot,
+            ),
+            extra = to.extra,
         )
     }
 
@@ -561,7 +590,9 @@ class AppRepository(private val db: AppDatabase) {
             ),
         )
         val archivedSubjectIds = current.grades.map { it.subjectId }.toSet() +
-            current.exams.map { it.subjectId }.toSet()
+            current.exams.map { it.subjectId }.toSet() +
+            current.attendance.map { it.subjectId }.toSet() +
+            current.reportGrades.map { it.subjectId }.toSet()
         val subjects = if (carrySubjects) {
             current.subjects
         } else {
@@ -638,11 +669,35 @@ class AppRepository(private val db: AppDatabase) {
             val markers = dao.demoMarkers().map { it.key }.toSet()
             if (markers.isEmpty()) return null
             val current = _state.value
-            val removedSubjects = current.subjects.filter { "subject:${it.id}" in markers }.map { it.id }.toSet()
-            val removedLessons = current.schedule.filter { "lesson:${it.id}" in markers }.map { it.id }.toSet()
+            val markedSubjectIds = current.subjects
+                .filter { "subject:${it.id}" in markers }
+                .map { it.id }
+                .toSet()
+            fun changeSubject(change: LessonChange): String? = change.subjectId
+                ?: current.schedule.firstOrNull { it.id == change.sourceId }?.subjectId
+            val userChanges = current.exceptions.flatMap { exception ->
+                exception.lessons.filter { changeKey(exception.date, it) !in markers }
+            }
+            val keptSubjectIds = markedSubjectIds.filter { subjectId ->
+                current.grades.any { it.subjectId == subjectId && "grade:${it.id}" !in markers } ||
+                    current.exams.any { it.subjectId == subjectId && "exam:${it.id}" !in markers } ||
+                    current.homework.any { it.subjectId == subjectId && "homework:${it.id}" !in markers } ||
+                    current.attendance.any { it.subjectId == subjectId && "attendance:${it.id}" !in markers } ||
+                    current.reportGrades.any { it.subjectId == subjectId && "report:${it.id}" !in markers } ||
+                    current.schedule.any { it.subjectId == subjectId && "lesson:${it.id}" !in markers } ||
+                    userChanges.any { changeSubject(it) == subjectId }
+            }.toSet()
+            val removedSubjects = markedSubjectIds - keptSubjectIds
+            val protectedLessonIds = userChanges.mapNotNull { it.sourceId }.toSet()
+            val removedLessons = current.schedule
+                .filter { "lesson:${it.id}" in markers && it.id !in protectedLessonIds }
+                .map { it.id }
+                .toSet()
             val next = current.copy(
                 subjects = current.subjects.filterNot { it.id in removedSubjects },
-                schedule = current.schedule.filterNot { it.id in removedLessons || it.subjectId in removedSubjects },
+                schedule = current.schedule.filterNot {
+                    (it.id in removedLessons || it.subjectId in removedSubjects) && it.id !in protectedLessonIds
+                },
                 grades = current.grades.filterNot { "grade:${it.id}" in markers || it.subjectId in removedSubjects },
                 exams = current.exams.filterNot { "exam:${it.id}" in markers || it.subjectId in removedSubjects },
                 homework = current.homework.filterNot { "homework:${it.id}" in markers || it.subjectId in removedSubjects },
@@ -653,7 +708,7 @@ class AppRepository(private val db: AppDatabase) {
                 exceptions = current.exceptions.mapNotNull { exception ->
                     val kept = exception.lessons.filterNot { change ->
                         changeKey(exception.date, change) in markers ||
-                            (change.subjectId != null && change.subjectId in removedSubjects)
+                            (changeSubject(change)?.let { it in removedSubjects } == true)
                     }
                     if (kept.isEmpty()) null else exception.copy(lessons = kept)
                 },
@@ -669,7 +724,7 @@ class AppRepository(private val db: AppDatabase) {
                 updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
                 revision = current.revision + 1,
             )
-            persist(stamped, emptySet())
+            persist(stamped, emptySet(), current)
             _state.value = stamped
             _demoPresent.value = false
             stamped
@@ -685,7 +740,7 @@ class AppRepository(private val db: AppDatabase) {
                 updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
                 revision = current.revision + 1,
             )
-            persist(empty, emptySet())
+            persist(empty, emptySet(), current)
             _state.value = empty
             _demoPresent.value = false
             empty
@@ -697,17 +752,53 @@ class AppRepository(private val db: AppDatabase) {
     suspend fun seedDemoData(): AppState? {
         val saved = mutex.withLock {
             val current = _state.value
-            val demo = DemoData.create().copy(
+            val demo = DemoData.create()
+            val empty = current.subjects.isEmpty() && current.schedule.isEmpty()
+            val merged = if (empty) {
+                demo
+            } else {
+                val occupied = current.schedule.map { it.weekday to it.slot }.toSet()
+                current.copy(
+                    subjects = (current.subjects + demo.subjects).distinctBy { it.id },
+                    schedule = (current.schedule + demo.schedule.filterNot { (it.weekday to it.slot) in occupied })
+                        .distinctBy { it.id },
+                    grades = (current.grades + demo.grades).distinctBy { it.id },
+                    exams = (current.exams + demo.exams).distinctBy { it.id },
+                    homework = (current.homework + demo.homework).distinctBy { it.id },
+                    attendance = (current.attendance + demo.attendance).distinctBy { it.id },
+                    reportGrades = (current.reportGrades + demo.reportGrades).distinctBy { it.id },
+                    activities = (current.activities + demo.activities).distinctBy { it.id },
+                    holidays = (current.holidays + demo.holidays).distinctBy { holidayKey(it) },
+                    exceptions = mergeExceptions(current.exceptions, demo.exceptions),
+                )
+            }.copy(
                 updatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
                 revision = current.revision + 1,
             )
-            persist(demo, keysOf(demo))
-            _state.value = demo
-            _demoPresent.value = true
-            demo
+            val markers = keysOf(demo) - keysOf(current)
+            persist(merged, markers, current)
+            _state.value = merged
+            _demoPresent.value = hasDemoItems(markers)
+            merged
         }
         onStateSaved?.invoke(saved)
         return saved
+    }
+
+    private fun mergeExceptions(current: List<DayException>, demo: List<DayException>): List<DayException> {
+        val merged = current.toMutableList()
+        demo.forEach { incoming ->
+            val index = merged.indexOfFirst { it.date == incoming.date }
+            if (index < 0) {
+                merged += incoming
+            } else {
+                val existing = merged[index]
+                merged[index] = existing.copy(
+                    lessons = (existing.lessons + incoming.lessons).distinctBy { it.sourceId ?: it.id },
+                )
+            }
+        }
+        return merged
     }
 
     // ------------------------------------------------------------------ pomocné
@@ -877,118 +968,152 @@ class AppRepository(private val db: AppDatabase) {
         ).normalized()
     }
 
-    private suspend fun persist(state: AppState, markers: Set<String>) {
-        db.withTransaction {
-            dao.clearSubjects()
-            dao.clearLessons()
-            dao.clearDayExceptions()
-            dao.clearLessonChanges()
-            dao.clearHolidays()
-            dao.clearGrades()
-            dao.clearExams()
-            dao.clearHomework()
-            dao.clearAttendance()
-            dao.clearReportGrades()
-            dao.clearActivities()
-            dao.clearBells()
-            dao.clearDemoMarkers()
+    private suspend fun persist(state: AppState, markers: Set<String>, previous: AppState? = null) {
+        val uniqueErrors = BackupCodec.uniqueErrors(state)
+        require(uniqueErrors.isEmpty()) { uniqueErrors.joinToString(" ") }
+        val subjectsChanged = previous?.subjects != state.subjects
+        val scheduleChanged = previous?.schedule != state.schedule
+        val exceptionsChanged = previous?.exceptions != state.exceptions
+        val holidaysChanged = previous?.holidays != state.holidays
+        val gradesChanged = previous?.grades != state.grades
+        val examsChanged = previous?.exams != state.exams
+        val homeworkChanged = previous?.homework != state.homework
+        val attendanceChanged = previous?.attendance != state.attendance
+        val reportGradesChanged = previous?.reportGrades != state.reportGrades
+        val activitiesChanged = previous?.activities != state.activities
+        val bellsChanged = previous?.settings?.bells != state.settings.bells
 
-            dao.insertSubjects(
-                state.subjects.mapIndexed { index, subject ->
-                    SubjectEntity(subject.id, subject.name, subject.abbr, index)
-                },
-            )
-            dao.insertLessons(
-                state.schedule.map {
-                    LessonEntity(it.id, it.weekday, it.slot, it.subjectId, it.teacher, it.room, it.start, it.end)
-                },
-            )
-            dao.insertDayExceptions(state.exceptions.map { DayExceptionEntity(it.date) })
-            dao.insertLessonChanges(
-                state.exceptions.flatMap { exception ->
-                    exception.lessons.mapIndexed { index, change ->
-                        LessonChangeEntity(
-                            date = exception.date,
+        db.withTransaction {
+            if (subjectsChanged) {
+                dao.clearSubjects()
+                dao.insertSubjects(
+                    state.subjects.mapIndexed { index, subject ->
+                        SubjectEntity(subject.id, subject.name, subject.abbr, index)
+                    },
+                )
+            }
+            if (scheduleChanged) {
+                dao.clearLessons()
+                dao.insertLessons(
+                    state.schedule.map {
+                        LessonEntity(it.id, it.weekday, it.slot, it.subjectId, it.teacher, it.room, it.start, it.end)
+                    },
+                )
+            }
+            if (exceptionsChanged) {
+                dao.clearDayExceptions()
+                dao.clearLessonChanges()
+                dao.insertDayExceptions(state.exceptions.map { DayExceptionEntity(it.date) })
+                dao.insertLessonChanges(
+                    state.exceptions.flatMap { exception ->
+                        exception.lessons.mapIndexed { index, change ->
+                            LessonChangeEntity(
+                                date = exception.date,
+                                position = index,
+                                id = change.id,
+                                sourceId = change.sourceId,
+                                extra = change.extra,
+                                subjectId = change.subjectId,
+                                slot = change.slot,
+                                teacher = change.teacher,
+                                room = change.room,
+                                start = change.start,
+                                end = change.end,
+                                note = change.note,
+                                dropped = change.dropped,
+                            )
+                        }
+                    },
+                )
+            }
+            if (holidaysChanged) {
+                dao.clearHolidays()
+                dao.insertHolidays(
+                    state.holidays.mapIndexed { index, holiday ->
+                        HolidayEntity(
+                            name = holiday.name,
+                            from = holiday.from,
+                            to = holiday.to,
                             position = index,
-                            id = change.id,
-                            sourceId = change.sourceId,
-                            extra = change.extra,
-                            subjectId = change.subjectId,
-                            slot = change.slot,
-                            teacher = change.teacher,
-                            room = change.room,
-                            start = change.start,
-                            end = change.end,
-                            note = change.note,
-                            dropped = change.dropped,
+                            source = holiday.source,
                         )
-                    }
-                },
-            )
-            dao.insertHolidays(
-                state.holidays.mapIndexed { index, holiday ->
-                    HolidayEntity(
-                        name = holiday.name,
-                        from = holiday.from,
-                        to = holiday.to,
-                        position = index,
-                        source = holiday.source,
-                    )
-                },
-            )
-            dao.insertGrades(
-                state.grades.map {
-                    GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId, it.note)
-                },
-            )
-            dao.insertExams(
-                state.exams.map {
-                    ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
-                },
-            )
-            dao.insertHomework(
-                state.homework.map {
-                    HomeworkEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
-                },
-            )
-            dao.insertAttendance(
-                state.attendance.map {
-                    AttendanceEntity(
-                        id = it.id,
-                        date = it.date,
-                        subjectId = it.subjectId,
-                        lessonId = it.lessonId,
-                        slot = it.slot,
-                        status = it.status.name,
-                        planned = it.planned,
-                        note = it.note,
-                        schoolYear = it.schoolYear,
-                    )
-                },
-            )
-            dao.insertReportGrades(
-                state.reportGrades.map {
-                    ReportGradeEntity(it.id, it.subjectId, it.semester, it.value, it.note, it.schoolYear)
-                },
-            )
-            dao.insertActivities(
-                state.activities.mapIndexed { index, activity ->
-                    ActivityEntity(
-                        id = activity.id,
-                        name = activity.name,
-                        weekday = activity.weekday,
-                        start = activity.start,
-                        end = activity.end,
-                        place = activity.place,
-                        note = activity.note,
-                        color = activity.color,
-                        icon = activity.icon.name,
-                        date = activity.date,
-                        position = index,
-                    )
-                },
-            )
-            dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
+                    },
+                )
+            }
+            if (gradesChanged) {
+                dao.clearGrades()
+                dao.insertGrades(
+                    state.grades.map {
+                        GradeEntity(it.id, it.subjectId, it.value, it.weight, it.star, it.date, it.periodId, it.note)
+                    },
+                )
+            }
+            if (examsChanged) {
+                dao.clearExams()
+                dao.insertExams(
+                    state.exams.map {
+                        ExamEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.gradeId, it.periodId)
+                    },
+                )
+            }
+            if (homeworkChanged) {
+                dao.clearHomework()
+                dao.insertHomework(
+                    state.homework.map {
+                        HomeworkEntity(it.id, it.title, it.description, it.subjectId, it.date, it.lessonId, it.done, it.periodId)
+                    },
+                )
+            }
+            if (attendanceChanged) {
+                dao.clearAttendance()
+                dao.insertAttendance(
+                    state.attendance.map {
+                        AttendanceEntity(
+                            id = it.id,
+                            date = it.date,
+                            subjectId = it.subjectId,
+                            lessonId = it.lessonId,
+                            slot = it.slot,
+                            status = it.status.name,
+                            planned = it.planned,
+                            note = it.note,
+                            schoolYear = it.schoolYear,
+                        )
+                    },
+                )
+            }
+            if (reportGradesChanged) {
+                dao.clearReportGrades()
+                dao.insertReportGrades(
+                    state.reportGrades.map {
+                        ReportGradeEntity(it.id, it.subjectId, it.semester, it.value, it.note, it.schoolYear)
+                    },
+                )
+            }
+            if (activitiesChanged) {
+                dao.clearActivities()
+                dao.insertActivities(
+                    state.activities.mapIndexed { index, activity ->
+                        ActivityEntity(
+                            id = activity.id,
+                            name = activity.name,
+                            weekday = activity.weekday,
+                            start = activity.start,
+                            end = activity.end,
+                            place = activity.place,
+                            note = activity.note,
+                            color = activity.color,
+                            icon = activity.icon.name,
+                            date = activity.date,
+                            position = index,
+                        )
+                    },
+                )
+            }
+            if (bellsChanged) {
+                dao.clearBells()
+                dao.insertBells(state.settings.bells.map { BellEntity(it.slot, it.start, it.end) })
+            }
             dao.insertMeta(
                 MetaEntity(
                     version = state.version,
@@ -1008,6 +1133,7 @@ class AppRepository(private val db: AppDatabase) {
                     revision = state.revision,
                 ),
             )
+            dao.clearDemoMarkers()
             if (markers.isNotEmpty()) {
                 dao.insertDemoMarkers(markers.map { DemoMarkerEntity(it) })
             }

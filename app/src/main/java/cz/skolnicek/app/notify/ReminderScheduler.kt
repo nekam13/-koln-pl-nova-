@@ -9,10 +9,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.ScheduleEngine
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
-import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
 object ReminderScheduler {
@@ -28,8 +26,6 @@ object ReminderScheduler {
         val date: String,
         val lessonKey: String?,
         val examId: String?,
-        val title: String,
-        val body: String,
     )
 
     fun reschedule(context: Context, state: AppState) {
@@ -69,8 +65,6 @@ object ReminderScheduler {
                         ReminderWorker.KEY_DATE to trigger.date,
                         ReminderWorker.KEY_LESSON to trigger.lessonKey,
                         ReminderWorker.KEY_EXAM to trigger.examId,
-                        ReminderWorker.KEY_TITLE to trigger.title,
-                        ReminderWorker.KEY_BODY to trigger.body,
                     ),
                 )
                 .build()
@@ -106,7 +100,6 @@ object ReminderScheduler {
                 val start = ScheduleEngine.dateTime(date, lesson.start) ?: return@forEach
                 val at = start.minusMinutes(lead.toLong())
                 if (!at.isAfter(now)) return@forEach
-                val message = NotificationText.lesson(state, date, lesson)
                 triggers += Trigger(
                     at = at,
                     key = "lesson-$date-${lesson.id}",
@@ -114,8 +107,6 @@ object ReminderScheduler {
                     date = date.toString(),
                     lessonKey = lesson.id,
                     examId = null,
-                    title = message.title,
-                    body = message.body,
                 )
             }
         }
@@ -126,7 +117,6 @@ object ReminderScheduler {
             if (examDate.isBefore(today)) return@forEach
             val eve = examDate.minusDays(1).atTime(reminderHour, 0)
             if (eve.isAfter(now) && eve.isBefore(now.plusDays(9))) {
-                val message = NotificationText.examEve(state, exam)
                 triggers += Trigger(
                     at = eve,
                     key = "exam-eve-${exam.id}",
@@ -134,15 +124,12 @@ object ReminderScheduler {
                     date = exam.date,
                     lessonKey = null,
                     examId = exam.id,
-                    title = message.title,
-                    body = message.body,
                 )
             }
 
             val daysSinceSaturday = (examDate.dayOfWeek.value % 7 + 1).toLong()
             val weekend = examDate.minusDays(daysSinceSaturday).atTime(10, 0)
             if (weekend.isAfter(now) && weekend.isBefore(now.plusDays(15))) {
-                val message = NotificationText.examWeekend(state, exam)
                 triggers += Trigger(
                     at = weekend,
                     key = "exam-weekend-${exam.id}",
@@ -150,8 +137,6 @@ object ReminderScheduler {
                     date = exam.date,
                     lessonKey = null,
                     examId = exam.id,
-                    title = message.title,
-                    body = message.body,
                 )
             }
         }

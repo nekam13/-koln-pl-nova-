@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
@@ -94,7 +95,7 @@ fun LessonCard(
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.width(48.dp)) {
+                    Column(Modifier.widthIn(min = 48.dp)) {
                         Text(
                             lesson.start,
                             style = MaterialTheme.typography.titleSmall,
@@ -104,7 +105,7 @@ fun LessonCard(
                         Text(
                             group.end,
                             style = MaterialTheme.typography.labelSmall,
-                            color = content.copy(alpha = 0.7f),
+                            color = content.copy(alpha = 0.9f),
                         )
                     }
                     SubjectMark(subject)
@@ -129,7 +130,7 @@ fun LessonCard(
                             text = "${lesson.teacher.ifBlank { "Učitel není zadán" }} · " +
                                 if (group.combined) "$slotText–H${group.secondSlot}" else slotText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = content.copy(alpha = 0.85f),
+                            color = content.copy(alpha = 0.9f),
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -161,7 +162,7 @@ fun LessonCard(
                             Text(
                                 lesson.room.ifBlank { "Bez místnosti" },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = content.copy(alpha = 0.75f),
+                                color = content.copy(alpha = 0.9f),
                             )
                         }
                         exams.forEach { exam ->

@@ -1,5 +1,6 @@
 package cz.skolnicek.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -21,10 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Schedule
@@ -70,9 +70,11 @@ import cz.skolnicek.app.ui.components.DragDropState
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExamCard
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabScrim
 import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.HomeworkCard
 import cz.skolnicek.app.ui.components.LessonCard
+import cz.skolnicek.app.ui.components.MaxWidthContent
 import cz.skolnicek.app.ui.components.PageHeader
 import cz.skolnicek.app.ui.components.SectionCard
 import cz.skolnicek.app.ui.components.SectionTitle
@@ -126,6 +128,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
     var activityBeingEdited by remember { mutableStateOf<Activity?>(null) }
     var activityToDelete by remember { mutableStateOf<Activity?>(null) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fabExpanded) { fabExpanded = false }
 
     val lessonsToday = remember(state, date) {
         ScheduleEngine.scheduleForDate(state, date).lessons.count { !it.dropped }
@@ -137,7 +140,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
         state.currentHomework.count { !it.done }
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val renderDay: @Composable () -> Unit = {
         AnimatedContent(
             targetState = date,
@@ -238,7 +241,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier.weight(0.42f).fillMaxHeight(),
+                        modifier = Modifier.weight(0.48f).fillMaxHeight(),
                         contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 112.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -269,7 +272,7 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                         }
                     }
                     LazyColumn(
-                        modifier = Modifier.weight(0.58f).fillMaxHeight(),
+                        modifier = Modifier.weight(0.52f).fillMaxHeight(),
                         contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -278,41 +281,44 @@ fun ScheduleScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                     }
                 }
             } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().testTag("schedule-list"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item {
-                        PageHeader(
-                            title = "Tvůj rozvrh",
-                            eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
-                            subtitle = ScheduleGreeting.message(state, date),
-                        )
+                MaxWidthContent {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().testTag("schedule-list"),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item {
+                            PageHeader(
+                                title = "Tvůj rozvrh",
+                                eyebrow = "Vítej zpět · ${ScheduleEngine.weekdayAndDate(date)}",
+                                subtitle = ScheduleGreeting.message(state, date),
+                            )
+                        }
+                        item {
+                            CalendarStrip(
+                                weekStart = ui.weekStart,
+                                selectedDate = date,
+                                dragState = dragState,
+                                onSelectDate = viewModel::selectDate,
+                                onPreviousWeek = viewModel::previousWeek,
+                                onNextWeek = viewModel::nextWeek,
+                                onToday = viewModel::today,
+                            )
+                        }
+                        item {
+                            ScheduleStats(
+                                lessons = lessonsToday,
+                                exams = examsToday,
+                                homework = openHomeworkCount,
+                            )
+                        }
+                        item { renderDay() }
+                        item { DailyQuoteFooter(state) }
                     }
-                    item {
-                        CalendarStrip(
-                            weekStart = ui.weekStart,
-                            selectedDate = date,
-                            dragState = dragState,
-                            onSelectDate = viewModel::selectDate,
-                            onPreviousWeek = viewModel::previousWeek,
-                            onNextWeek = viewModel::nextWeek,
-                            onToday = viewModel::today,
-                        )
-                    }
-                    item {
-                        ScheduleStats(
-                            lessons = lessonsToday,
-                            exams = examsToday,
-                            homework = openHomeworkCount,
-                        )
-                    }
-                    item { renderDay() }
-                    item { DailyQuoteFooter(state) }
                 }
             }
+            if (fabExpanded) FabScrim { fabExpanded = false }
         }
     }
 
@@ -481,6 +487,7 @@ private fun ScheduleStats(lessons: Int, exams: Int, homework: Int) {
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             seed = 11,
+            modifier = Modifier.weight(1f),
         )
         StatTile(
             value = exams.toString(),
@@ -489,6 +496,7 @@ private fun ScheduleStats(lessons: Int, exams: Int, homework: Int) {
             container = MaterialTheme.colorScheme.tertiaryContainer,
             content = MaterialTheme.colorScheme.onTertiaryContainer,
             seed = 27,
+            modifier = Modifier.weight(1f),
         )
         StatTile(
             value = homework.toString(),
@@ -497,6 +505,7 @@ private fun ScheduleStats(lessons: Int, exams: Int, homework: Int) {
             container = MaterialTheme.colorScheme.secondaryContainer,
             content = MaterialTheme.colorScheme.onSecondaryContainer,
             seed = 43,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -743,19 +752,17 @@ private fun DayContent(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionTitle(
-                title = "Domácí úkoly",
-                trailing = if (homeworkToday.isEmpty()) null else "${homeworkToday.size} ${Czech.homework(homeworkToday.size)}",
-            )
-            if (hasSubjects) {
-                TextButton(onClick = onAddHomework) { Text("Přidat úkol") }
-            }
-        }
+        SectionTitle(
+            title = "Domácí úkoly",
+            trailing = if (homeworkToday.isEmpty()) null else "${homeworkToday.size} ${Czech.homework(homeworkToday.size)}",
+            action = if (hasSubjects) {
+                {
+                    TextButton(onClick = onAddHomework) { Text("Přidat úkol") }
+                }
+            } else {
+                null
+            },
+        )
         if (homeworkToday.isEmpty()) {
             Text(
                 "Zatím žádný domácí úkol. Přidej ho k hodině a připomene se ti v rozvrhu.",

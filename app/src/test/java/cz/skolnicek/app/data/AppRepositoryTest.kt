@@ -104,6 +104,39 @@ class AppRepositoryTest {
     }
 
     @Test
+    fun `seeding demo into an existing timetable keeps user records`() = runBlocking {
+        repository.importState(DemoData.emptyState(LocalDate.of(2026, 3, 2)))
+        repository.saveSubject(Subject("bio", "Biologie", "BIO"))
+        repository.saveDefaultDay(
+            1,
+            listOf(
+                Lesson(
+                    id = "bio-1",
+                    weekday = 1,
+                    slot = 1,
+                    subjectId = "bio",
+                    teacher = "Nová",
+                    room = "1",
+                    start = "08:00",
+                    end = "08:45",
+                ),
+            ),
+        )
+
+        repository.seedDemoData()
+        val state = repository.state.value
+        assertTrue(repository.demoPresent.value)
+        assertTrue(state.subjects.any { it.id == "bio" })
+        assertTrue(state.schedule.any { it.id == "bio-1" })
+        assertTrue(state.subjects.any { it.id == "mat" })
+
+        repository.clearDemoData()
+        assertTrue(repository.state.value.subjects.any { it.id == "bio" })
+        assertTrue(repository.state.value.schedule.any { it.id == "bio-1" })
+        assertTrue(repository.state.value.subjects.none { it.id == "mat" })
+    }
+
+    @Test
     fun `reset all leaves an empty but usable state`() = runBlocking {
         repository.load()
         repository.resetAll()
@@ -329,7 +362,14 @@ class AppRepositoryTest {
         val state = repository.state.value
         assertTrue(state.schedule.isEmpty())
         assertTrue(state.subjects.isNotEmpty())
-        assertTrue(state.subjects.all { subject -> state.grades.any { it.subjectId == subject.id } })
+        assertTrue(
+            state.subjects.all { subject ->
+                state.grades.any { it.subjectId == subject.id } ||
+                    state.exams.any { it.subjectId == subject.id } ||
+                    state.attendance.any { it.subjectId == subject.id } ||
+                    state.reportGrades.any { it.subjectId == subject.id }
+            },
+        )
         assertTrue(state.currentGrades.isEmpty())
         assertEquals(10, state.settings.bells.size)
     }
@@ -465,6 +505,62 @@ class AppRepositoryTest {
         second.load()
         assertEquals("MSK", second.state.value.settings.region)
         assertTrue(second.state.value.holidays.any { it.name.startsWith("Jarní prázdniny") })
+    }
+
+    @Test
+    fun `clearing demo keeps user records attached to demo subjects`() = runBlocking {
+        val monday = LocalDate.of(2026, 3, 2)
+        repository.load()
+        val before = repository.state.value
+        val demoGrade = before.grades.first { it.subjectId == "mat" }
+        val schoolYear = before.settings.schoolYear
+
+        repository.saveGrade(Grade("user-grade", "mat", "1", 2, false, monday.toString()))
+        repository.saveHomework(Homework("user-homework", "Vlastní úkol", subjectId = "mat", date = monday.toString()))
+        repository.saveAttendance(
+            AttendanceRecord(
+                id = "user-attendance",
+                date = monday.toString(),
+                subjectId = "mat",
+                slot = 1,
+                status = AttendanceStatus.LATE,
+                schoolYear = schoolYear,
+            ),
+        )
+        repository.saveReportGrade(ReportGrade("user-report", "mat", 1, "1", schoolYear = schoolYear))
+        repository.saveLessonChange(
+            monday,
+            LessonChange(
+                id = "user-extra",
+                extra = true,
+                subjectId = "mat",
+                slot = 8,
+                start = "14:00",
+                end = "14:45",
+            ),
+            extra = true,
+        )
+
+        repository.clearDemoData()
+        val after = repository.state.value
+
+        assertTrue(after.subjects.any { it.id == "mat" })
+        assertTrue(after.grades.any { it.id == "user-grade" })
+        assertTrue(after.homework.any { it.id == "user-homework" })
+        assertTrue(after.attendance.any { it.id == "user-attendance" })
+        assertTrue(after.reportGrades.any { it.id == "user-report" })
+        assertNotNull(ScheduleEngine.findLesson(after, monday, "user-extra"))
+        assertTrue(after.grades.none { it.id == demoGrade.id })
+    }
+
+    @Test
+    fun `import rejects duplicate ids and keys`() = runBlocking {
+        val base = DemoData.create(LocalDate.of(2026, 3, 2))
+        val duplicateGrade = base.copy(grades = base.grades + base.grades.first())
+
+        val error = runCatching { repository.importState(duplicateGrade) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("stejné ID"))
     }
 
 }

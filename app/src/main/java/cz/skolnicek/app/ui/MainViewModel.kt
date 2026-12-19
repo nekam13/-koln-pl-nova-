@@ -67,6 +67,7 @@ data class UiState(
     val weekStart: LocalDate = ScheduleEngine.weekStart(LocalDate.now()),
     val showHolidaySchedule: Boolean = false,
     val onboardingDone: Boolean = true,
+    val loaded: Boolean = false,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -106,6 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             weekStart = week,
             showHolidaySchedule = show,
             onboardingDone = settings.onboardingDone,
+            loaded = true,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -452,8 +454,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch {
+            val wasDynamic = prefs.current().accent == AccentChoice.DYNAMIC
             prefs.setDynamicColor(enabled)
-            if (enabled) prefs.setAccent(AccentChoice.DYNAMIC)
+            if (enabled) {
+                prefs.setAccent(AccentChoice.DYNAMIC)
+            } else if (wasDynamic) {
+                prefs.setAccent(AccentChoice.TEAL)
+            }
         }
     }
 
@@ -542,26 +549,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncNow() = action {
-        val result = syncManager.sync(manual = true)
+        val result = syncManager.sync()
         syncMessage(syncManager.status.value, result)
     }
 
     fun keepLocal() = action {
-        syncManager.sync(manual = true, preferLocal = true)
-        "Data z tohoto zařízení byla zapsána do souboru."
+        val result = syncManager.sync(preferLocal = true)
+        syncMessage(syncManager.status.value, result)
     }
 
     fun loadRemote() = action {
-        syncManager.applyRemoteManually()
-        "Načtena data ze sdíleného souboru."
+        val result = syncManager.applyRemoteManually()
+        syncMessage(syncManager.status.value, result)
     }
 
-    private fun syncMessage(status: SyncStatus, result: SyncResult? = null): String = when {
-        result == SyncResult.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
-        status.state == cz.skolnicek.app.data.sync.SyncState.ERROR -> status.message ?: "Se souborem se nepodařilo pracovat."
-        status.state == cz.skolnicek.app.data.sync.SyncState.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
-        status.state == cz.skolnicek.app.data.sync.SyncState.LOCAL_ONLY -> "Nejprve vyber soubor nebo složku pro synchronizaci."
-        else -> "Synchronizováno."
+    private fun syncMessage(status: SyncStatus, result: SyncResult? = null): String = when (result) {
+        SyncResult.WROTE_LOCAL -> "Data z tohoto zařízení byla zapsána do souboru."
+        SyncResult.PULLED_REMOTE -> "Načtena novější data ze sdíleného souboru."
+        SyncResult.UP_TO_DATE -> "Data jsou synchronizovaná."
+        SyncResult.NO_FILE -> "Nejprve vyber soubor nebo složku pro synchronizaci."
+        SyncResult.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
+        SyncResult.ERROR -> status.message ?: "Se souborem se nepodařilo pracovat."
+        null -> when (status.state) {
+            cz.skolnicek.app.data.sync.SyncState.ERROR -> status.message ?: "Se souborem se nepodařilo pracovat."
+            cz.skolnicek.app.data.sync.SyncState.CONFLICT -> "Soubor i zařízení mají novější změny. Vyber, kterou verzi ponechat."
+            cz.skolnicek.app.data.sync.SyncState.LOCAL_ONLY -> "Nejprve vyber soubor nebo složku pro synchronizaci."
+            else -> "Synchronizováno."
+        }
     }
 
     // ------------------------------------------------------------------ pomocné
@@ -570,8 +584,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 block()?.let { _messages.emit(it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                _messages.emit(error.message ?: "Akci se nepodařilo dokončit.")
+                android.util.Log.e("Skolnicek", "Akce selhala", error)
+                _messages.emit(
+                    when (error) {
+                        is SecurityException -> "K souboru nemám potřebné oprávnění."
+                        is java.io.IOException -> "Soubor se nepodařilo přečíst nebo zapsat."
+                        is IllegalArgumentException ->
+                            error.message?.takeIf { it.isNotBlank() } ?: "Data nejsou platná."
+                        else -> "Akci se nepodařilo dokončit. Zkus to znovu."
+                    },
+                )
             }
         }
     }

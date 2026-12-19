@@ -4,6 +4,7 @@ import cz.skolnicek.app.data.model.Activity
 import cz.skolnicek.app.data.model.ActivityIcon
 import cz.skolnicek.app.data.model.BackupCodec
 import cz.skolnicek.app.data.model.BackupValidation
+import cz.skolnicek.app.data.model.DayException
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Grade
 import org.junit.Assert.assertEquals
@@ -169,6 +170,33 @@ class BackupCodecTest {
         assertEquals("ZUŠ · klavír", decoded.activities.single().name)
         assertEquals(ActivityIcon.MUSIC, decoded.activities.single().icon)
         assertTrue(BackupCodec.validateState(decoded).isEmpty())
+    }
+
+    @Test
+    fun `rejects duplicate ids and unique keys in every collection`() {
+        val base = DemoData.create(LocalDate.of(2026, 3, 2))
+        val invalidStates = listOf(
+            base.copy(schedule = base.schedule + base.schedule.first()),
+            base.copy(grades = base.grades + base.grades.first()),
+            base.copy(exams = base.exams + base.exams.first()),
+            base.copy(homework = base.homework + base.homework.first()),
+            base.copy(attendance = base.attendance + base.attendance.first()),
+            base.copy(reportGrades = base.reportGrades + base.reportGrades.first()),
+            base.copy(activities = base.activities + base.activities.first()),
+            base.copy(settings = base.settings.copy(bells = base.settings.bells + base.settings.bells.first())),
+            base.copy(exceptions = listOf(DayException("2026-03-02"), DayException("2026-03-02"))),
+        )
+        invalidStates.forEach { state ->
+            assertTrue(BackupCodec.validateState(state).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `rejects duplicate report grade subject and semester`() {
+        val base = DemoData.create(LocalDate.of(2026, 3, 2))
+        val first = base.reportGrades.first()
+        val duplicate = first.copy(id = "report-duplicate")
+        assertTrue(BackupCodec.validateState(base.copy(reportGrades = base.reportGrades + duplicate)).isNotEmpty())
     }
 
 }

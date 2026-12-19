@@ -1,5 +1,6 @@
 package cz.skolnicek.app.data.model
 
+import cz.skolnicek.app.util.Czech
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -7,7 +8,7 @@ import java.util.Locale
 
 object ScheduleEngine {
 
-    val czechLocale: Locale = Locale.forLanguageTag("cs-CZ")
+    val czechLocale: Locale = Czech.locale
 
     private val dayNamesShort = listOf("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
     private val dayNamesFull = listOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle")
@@ -68,7 +69,9 @@ object ScheduleEngine {
 
     fun holidayFor(state: AppState, date: LocalDate): Holiday? {
         val iso = date.toString()
-        return state.holidays.firstOrNull { it.from <= iso && it.to >= iso }
+        return state.holidays
+            .filter { it.from <= iso && it.to >= iso }
+            .minByOrNull { if (it.name.contains("prázdnin", ignoreCase = true)) 0 else 1 }
     }
 
     fun scheduleForDate(state: AppState, date: LocalDate): DaySchedule {
@@ -147,12 +150,10 @@ object ScheduleEngine {
     }
 
     fun lessonForExam(exam: Exam, lessons: List<ResolvedLesson>): ResolvedLesson? {
-        val lessonId = exam.lessonId
-        return if (lessonId != null) {
-            lessons.firstOrNull { it.id == lessonId || it.sourceId == lessonId }
-        } else {
-            lessons.firstOrNull { it.subjectId == exam.subjectId }
+        val selected = exam.lessonId?.let { key ->
+            lessons.firstOrNull { it.id == key || it.sourceId == key }
         }
+        return selected ?: lessons.firstOrNull { it.subjectId == exam.subjectId }
     }
 
     fun attachHomework(state: AppState, date: LocalDate): List<AttachedHomework> {
@@ -165,12 +166,10 @@ object ScheduleEngine {
     }
 
     fun lessonForHomework(homework: Homework, lessons: List<ResolvedLesson>): ResolvedLesson? {
-        val lessonId = homework.lessonId
-        return if (lessonId != null) {
-            lessons.firstOrNull { it.id == lessonId || it.sourceId == lessonId }
-        } else {
-            lessons.firstOrNull { it.subjectId == homework.subjectId }
+        val selected = homework.lessonId?.let { key ->
+            lessons.firstOrNull { it.id == key || it.sourceId == key }
         }
+        return selected ?: lessons.firstOrNull { it.subjectId == homework.subjectId }
     }
 
     /** Možnosti vazby písemky/DÚ na konkrétní hodinu, včetně spojené dvojhodinovky. */

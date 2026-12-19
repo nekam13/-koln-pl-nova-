@@ -75,7 +75,7 @@ fun ActivityCard(
                 Text(
                     activity.end,
                     style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = content.copy(alpha = 0.7f),
+                    color = content.copy(alpha = 0.9f),
                 )
             }
             Box(
@@ -107,7 +107,7 @@ fun ActivityCard(
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodySmall,
-                        color = content.copy(alpha = 0.85f),
+                        color = content.copy(alpha = 0.9f),
                     )
                 }
                 Tag(

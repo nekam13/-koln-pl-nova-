@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Grade
@@ -38,7 +39,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +73,7 @@ import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabScrim
 import cz.skolnicek.app.ui.components.ExpressiveBadge
 import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.GradeTrendChart
@@ -163,6 +164,11 @@ fun SubjectsScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                     ),
                 )
             },
+            onDeleteReport = { semester ->
+                state.currentReportGrades.firstOrNull {
+                    it.subjectId == subject.id && it.semester == semester
+                }?.let { viewModel.deleteReportGrade(it.id) }
+            },
             onEditAttendance = { attendanceEdit = it },
             onPlanAttendance = { plannedOpen = true },
         )
@@ -188,7 +194,20 @@ fun SubjectsScreen(ui: UiState, viewModel: MainViewModel, wide: Boolean = false)
                 )
             }
             Box(Modifier.weight(0.56f).fillMaxHeight()) {
-                if (selected == null) EmptyDetail() else detail(selected, false)
+                if (selected == null) {
+                    EmptyDetail(
+                        onAddSubject = if (state.subjects.isEmpty()) {
+                            {
+                                subjectBeingEdited = null
+                                subjectOpen = true
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                } else {
+                    detail(selected, false)
+                }
             }
         }
     } else if (selected == null) {
@@ -329,8 +348,8 @@ private fun SubjectsOverview(
 ) {
     val currentGrades = state.currentGrades
     val overall = remember(currentGrades) { Grades.weightedAverage(currentGrades) }
-    var trendPeriod by rememberSaveable { mutableStateOf(TrendPeriod.WEEK.name) }
-    val period = TrendPeriod.entries.firstOrNull { it.name == trendPeriod } ?: TrendPeriod.WEEK
+    var trendPeriod by rememberSaveable { mutableStateOf(TrendPeriod.SEMESTER.name) }
+    val period = TrendPeriod.entries.firstOrNull { it.name == trendPeriod } ?: TrendPeriod.SEMESTER
     var filterSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
     val filteredGrades = remember(currentGrades, filterSubjectId) {
         currentGrades.filter { filterSubjectId == null || it.subjectId == filterSubjectId }
@@ -343,6 +362,7 @@ private fun SubjectsOverview(
         if (state.settings.attendance.enabled) AttendanceEngine.summary(state, null) else null
     }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fabExpanded) { fabExpanded = false }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -353,8 +373,9 @@ private fun SubjectsOverview(
             item {
                 PageHeader(
                     title = "Předměty",
-                    eyebrow = "Přehled, který drží krok",
-                    subtitle = "${SchoolPeriods.label(state.settings)} · průměry, vývoj a absence na jednom místě.",
+                    eyebrow = SchoolPeriods.label(state.settings),
+                    subtitle = "Průměry, vývoj a absence na jednom místě.",
+                    compact = true,
                 )
             }
             item {
@@ -412,6 +433,7 @@ private fun SubjectsOverview(
             item { DailyQuoteFooter(state, Modifier.padding(end = 84.dp)) }
         }
 
+        if (fabExpanded) FabScrim { fabExpanded = false }
         ExpandableFabMenu(
             expanded = fabExpanded,
             onExpandedChange = { fabExpanded = it },
@@ -560,10 +582,11 @@ private fun GradeTrendCard(
                 )
             }
         }
-        FlowRow(
-            modifier = Modifier.padding(top = 6.dp),
+        Row(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             FilterChip(
                 selected = filterSubjectId == null,
@@ -578,7 +601,16 @@ private fun GradeTrendCard(
                 )
             }
         }
-        GradeTrendChart(buckets, Modifier.padding(top = 4.dp), chartHeight = 118.dp)
+        if (gradeCount < 2) {
+            Text(
+                "Pro graf vývoje potřebuješ alespoň dvě známky.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+            GradeTrendChart(buckets, Modifier.padding(top = 4.dp), chartHeight = 96.dp)
+        }
     }
 }
 
@@ -610,8 +642,8 @@ private fun AttendanceOverviewCard(
                 state = state,
                 today = LocalDate.now(),
                 days = 30,
-                columns = 8,
-                cellSize = 32.dp,
+                columns = 5,
+                cellSize = 48.dp,
                 modifier = Modifier.padding(top = 10.dp),
             )
         }

@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,11 @@ class DragDropState {
         targets[key] = rect
     }
 
+    fun unregister(key: String) {
+        targets.remove(key)
+        if (hoverKey == key) hoverKey = null
+    }
+
     fun start(item: DragItem, position: Offset) {
         current = item
         pointer = position
@@ -87,8 +93,13 @@ class DragDropState {
         targets.entries.firstOrNull { it.value.contains(position) }?.key
 }
 
-fun Modifier.dropTarget(state: DragDropState, key: String): Modifier =
-    onGloballyPositioned { state.register(key, it.boundsInRoot()) }
+@Composable
+fun Modifier.dropTarget(state: DragDropState, key: String): Modifier {
+    DisposableEffect(state, key) {
+        onDispose { state.unregister(key) }
+    }
+    return onGloballyPositioned { state.register(key, it.boundsInRoot()) }
+}
 
 @Composable
 fun DragHandle(

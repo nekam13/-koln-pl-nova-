@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,7 +82,6 @@ import cz.skolnicek.app.data.model.SchoolPeriods
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
 import cz.skolnicek.app.data.sync.SyncState
-import cz.skolnicek.app.data.sync.SyncStatus
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.CardTitle
@@ -1190,7 +1188,7 @@ private fun SettingsOverview(
         SettingsNavCard(
             icon = Icons.Rounded.Sync,
             title = "Synchronizace a záloha",
-            subtitle = "SyncUp · $syncLabel · JSON záloha",
+            subtitle = "Lokální data · $syncLabel · JSON záloha",
             onClick = { onOpen(SettingsPage.SYNC) },
         )
         SettingsNavCard(

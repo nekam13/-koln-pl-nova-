@@ -78,7 +78,7 @@ object WidgetContentBuilder {
                 title = holiday.name,
                 time = ScheduleEngine.formattedDateDayMonth(today),
                 detail = nextSchoolDetail(state, next),
-                notices = noticesForDate(state, next).take(2),
+                notices = next?.let { noticesForDate(state, it).take(2) }.orEmpty(),
             )
         }
 
@@ -90,7 +90,7 @@ object WidgetContentBuilder {
                 title = "Bez výuky",
                 time = "${ScheduleEngine.shortDay(today.dayOfWeek.value)} ${ScheduleEngine.formattedDateDayMonth(today)}",
                 detail = nextSchoolDetail(state, next),
-                notices = noticesForDate(state, next).take(2),
+                notices = next?.let { noticesForDate(state, it).take(2) }.orEmpty(),
             )
         }
 
@@ -107,6 +107,14 @@ object WidgetContentBuilder {
         if (next != null) return lessonContent(state, today, next, "Následující hodina", CompactKind.NEXT)
 
         val nextDate = nextSchoolDay(state, today.plusDays(1))
+            ?: return CompactWidgetContent(
+                kind = CompactKind.EMPTY,
+                eyebrow = "Volno",
+                title = "Prázdniny",
+                time = ScheduleEngine.formattedDateDayMonth(today),
+                detail = "Zatím není naplánovaná další výuka.",
+                notices = emptyList(),
+            )
         return CompactWidgetContent(
             kind = CompactKind.NEXT_DAY,
             eyebrow = "Další školní den",
@@ -171,7 +179,7 @@ object WidgetContentBuilder {
                 lessons.isEmpty() -> "Bez výuky"
                 else -> null
             },
-            nextSchoolDetail = next?.let { nextSchoolDetail(state, it) },
+            nextSchoolDetail = nextSchoolDetail(state, next),
         )
     }
 
@@ -256,20 +264,19 @@ object WidgetContentBuilder {
                 .filter { it.date == date.toString() && !it.done }
                 .map { "DÚ: ${it.title}" }
 
-    private fun nextSchoolDay(state: AppState, start: LocalDate): LocalDate {
+    private fun nextSchoolDay(state: AppState, start: LocalDate): LocalDate? {
         var date = start
-        repeat(21) {
+        repeat(370) {
             if (!ScheduleEngine.isWeekend(date) && ScheduleEngine.holidayFor(state, date) == null) {
-                if (ScheduleEngine.lessonsForDate(state, date).any { !it.dropped }) return date
+                if (state.schedule.isEmpty() ||
+                    ScheduleEngine.lessonsForDate(state, date).any { !it.dropped }
+                ) {
+                    return date
+                }
             }
             date = date.plusDays(1)
         }
-        date = start
-        repeat(21) {
-            if (!ScheduleEngine.isWeekend(date) && ScheduleEngine.holidayFor(state, date) == null) return date
-            date = date.plusDays(1)
-        }
-        return start
+        return null
     }
 
     private fun nextDayDetail(state: AppState, date: LocalDate): String {
@@ -280,8 +287,9 @@ object WidgetContentBuilder {
         return "První: ${state.subjectName(first.subjectId)} · ${first.start}"
     }
 
-    private fun nextSchoolDetail(state: AppState, date: LocalDate): String =
-        "Další školní den: ${dayLabel(date)} · ${nextDayDetail(state, date)}"
+    private fun nextSchoolDetail(state: AppState, date: LocalDate?): String =
+        date?.let { "Další školní den: ${dayLabel(it)} · ${nextDayDetail(state, it)}" }
+            ?: "Prázdniny · zatím není naplánovaná další výuka."
 
     private fun lessonCountText(state: AppState, date: LocalDate): String {
         val count = ScheduleEngine.lessonsForDate(state, date).count { !it.dropped }

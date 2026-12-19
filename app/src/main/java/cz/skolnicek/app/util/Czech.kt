@@ -30,9 +30,14 @@ object Czech {
             diff < 60 -> "právě teď"
             diff < 3600 -> "před ${diff / 60} min"
             diff < 86_400 -> "před ${diff / 3600} h"
-            else -> "před ${diff / 86_400} dny"
+            else -> {
+                val days = diff / 86_400
+                if (days == 1L) "před 1 dnem" else "před $days dny"
+            }
         }
     }
+
+    fun slotLabel(slot: Int): String = if (slot == 0) "H0 (nultá hodina)" else "H$slot"
 
     fun today(): String = LocalDate.now().format(DateTimeFormatter.ofPattern("d. MMMM yyyy", locale))
 

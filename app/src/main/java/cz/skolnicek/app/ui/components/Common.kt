@@ -3,7 +3,6 @@
 package cz.skolnicek.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,19 +18,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -54,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +61,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,25 +82,6 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
-
-@Composable
-fun ConcentricCard(
-    modifier: Modifier = Modifier,
-    outerRadius: Dp = 28.dp,
-    inset: Dp = 18.dp,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val inner = (outerRadius.value - inset.value).coerceAtLeast(4f).dp
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(inner),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(Modifier.padding(inset), content = content)
-    }
-}
 
 @Composable
 fun MaxWidthContent(
@@ -116,6 +101,7 @@ fun PageHeader(
     subtitle: String? = null,
     eyebrow: String? = null,
     actions: (@Composable () -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -151,7 +137,7 @@ fun PageHeader(
                     MaterialShapes.Clover8Leaf.toShape(),
                 ),
         )
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(if (compact) 16.dp else 20.dp)) {
             if (eyebrow != null) {
                 Text(
                     text = eyebrow,
@@ -162,14 +148,14 @@ fun PageHeader(
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.displaySmall,
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             if (actions != null) {
@@ -268,11 +254,14 @@ fun SubjectMark(subject: Subject, modifier: Modifier = Modifier, large: Boolean 
     val palette = SubjectColors.paletteFor(subject.name)
     val dark = isDarkSurface()
     val container = Color(if (dark) palette.darkAccent else palette.lightAccent)
-    val content = Color(0xFF161616)
+    val content = Color(cz.skolnicek.app.data.model.Contrast.readableOn(if (dark) palette.darkAccent else palette.lightAccent))
     val shape = expressiveShape(subject.name.hashCode())
     Box(
         modifier = modifier
-            .size(if (large) 52.dp else 42.dp)
+            .sizeIn(
+                minWidth = if (large) 52.dp else 42.dp,
+                minHeight = if (large) 52.dp else 42.dp,
+            )
             .background(container, shape),
         contentAlignment = Alignment.Center,
     ) {
@@ -355,7 +344,11 @@ fun <T> DropdownField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
-    Box(modifier) {
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier,
+    ) {
         OutlinedTextField(
             value = selectedLabel,
             onValueChange = {},
@@ -363,14 +356,20 @@ fun <T> DropdownField(
             label = { Text(label) },
             singleLine = true,
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = selectedLabel.ifBlank { "Nic nevybráno" }
+                    role = Role.DropdownList
+                }
+                .fillMaxWidth(),
         )
-        Box(
-            Modifier
-                .matchParentSize()
-                .clickable { expanded = true },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.exposedDropdownSize(),
+        ) {
             options.forEach { (value, text) ->
                 DropdownMenuItem(
                     text = { Text(text) },
@@ -499,33 +498,6 @@ fun ConfirmDialog(
             }
         },
     )
-}
-
-@Composable
-fun LabeledValue(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(value, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier) { Text(text) }
-}
-
-@Composable
-fun SmallSpacer() {
-    Spacer(Modifier.height(8.dp))
-}
-
-@Composable
-fun WidthSpacer() {
-    Spacer(Modifier.width(8.dp))
 }
 
 

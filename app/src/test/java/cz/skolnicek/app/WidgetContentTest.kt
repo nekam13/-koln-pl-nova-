@@ -82,6 +82,24 @@ class WidgetContentTest {
     }
 
     @Test
+    fun `summer holidays never label a holiday as the next school day`() {
+        val summer = Holiday("Letní prázdniny", "2026-07-01", "2026-08-31")
+        val state = base.copy(holidays = base.holidays + summer)
+        val content = WidgetContentBuilder.compact(state, LocalDate.of(2026, 7, 1).atTime(9, 0))
+        assertEquals(CompactKind.HOLIDAY, content.kind)
+        assertTrue(content.detail.startsWith("Další školní den:"))
+        assertTrue(!content.detail.contains("Volno: Letní prázdniny"))
+    }
+
+    @Test
+    fun `a year without a school day shows a holiday state`() {
+        val state = base.copy(holidays = listOf(Holiday("Volno", "2026-01-01", "2027-12-31")))
+        val content = WidgetContentBuilder.compact(state, LocalDate.of(2026, 7, 1).atTime(9, 0))
+        assertEquals(CompactKind.HOLIDAY, content.kind)
+        assertTrue(content.detail.startsWith("Prázdniny"))
+    }
+
+    @Test
     fun `day widget shows the next school day during a holiday`() {
         val holiday = Holiday("Podzimní prázdniny", monday.toString(), monday.toString())
         val state = base.copy(holidays = base.holidays + holiday)

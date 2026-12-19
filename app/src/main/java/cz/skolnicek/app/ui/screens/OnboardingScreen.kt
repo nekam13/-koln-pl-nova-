@@ -70,6 +70,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +85,7 @@ import cz.skolnicek.app.data.prefs.ThemeMode
 import cz.skolnicek.app.ui.MainViewModel
 import cz.skolnicek.app.ui.UiState
 import cz.skolnicek.app.ui.components.ConfirmDialog
+import cz.skolnicek.app.ui.components.MaxWidthContent
 import cz.skolnicek.app.ui.components.tabular
 import cz.skolnicek.app.ui.dialogs.SchoolSettingsDialog
 
@@ -118,25 +121,36 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Column(
+            MaxWidthContent(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 24.dp, vertical = 12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Školníček",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { finish() }) {
-                        Text("Přeskočit")
+                Column(Modifier.fillMaxSize()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Školníček",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { finish() }) {
+                            Text("Přeskočit")
+                        }
                     }
-                }
-                StepDots(step)
-                AnimatedContent(
+                    StepDots(step)
+                    Text(
+                        text = when (step) {
+                            0 -> "Krok 1 ze 3 · Vzhled"
+                            1 -> "Krok 2 ze 3 · Zvonění, rozvrh a oblast"
+                            else -> "Krok 3 ze 3 · Sledování absence"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    AnimatedContent(
                     targetState = step,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
@@ -191,6 +205,7 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
         }
     }
 
+    }
     if (resetOpen) {
         ConfirmDialog(
             title = "Začít s čistým rozvrhem?",
@@ -222,7 +237,10 @@ fun OnboardingScreen(ui: UiState, viewModel: MainViewModel) {
 @Composable
 private fun StepDots(step: Int) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Krok ${step + 1} ze 3" },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -296,7 +314,7 @@ private fun AppearanceStep(ui: UiState, viewModel: MainViewModel) {
             Text(
                 "Nejdřív si sladíme vzhled. Rozvrh, známky, písemky i docházka pak budou vypadat přesně podle tebe.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -555,7 +573,7 @@ private fun AttendanceStep(
 private fun OnboardingCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {

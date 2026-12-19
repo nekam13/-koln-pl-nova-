@@ -3,7 +3,6 @@ package cz.skolnicek.app.data.model
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 enum class AttendanceDayStatus(val label: String) {
     NO_SCHOOL("Bez výuky"),
@@ -204,8 +203,7 @@ object AttendanceEngine {
 
     fun compactText(summary: AttendanceSummary): String {
         if (!summary.hasData) return "bez odučených hodin"
-        val percent = String.format(Locale.forLanguageTag("cs-CZ"), "%.1f", summary.percent)
-        return "${summary.missed} z ${summary.totalLessons} h · $percent %"
+        return "${summary.missed} z ${summary.totalLessons} h · ${Formatters.percent(summary.percent)}"
     }
 
     fun daysBetween(from: LocalDate, to: LocalDate): Long =

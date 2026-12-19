@@ -27,10 +27,20 @@ class GradesTest {
     }
 
     @Test
-    fun `star does not change the average`() {
-        val plain = listOf(Grade("1", "mat", "2", 3, false, ""))
-        val starred = listOf(Grade("1", "mat", "2", 3, true, ""))
-        assertEquals(Grades.weightedAverage(plain), Grades.weightedAverage(starred))
+    fun `starred grade does not enter the average`() {
+        val grades = listOf(
+            Grade("1", "mat", "1", 1, false, ""),
+            Grade("2", "mat", "5", 1, true, ""),
+        )
+        assertEquals(1.0, Grades.weightedAverage(grades)!!, 0.0001)
+        assertEquals(
+            3.0,
+            Grades.simulatedAverage(
+                grades,
+                listOf(cz.skolnicek.app.data.model.SimulatedGrade("5", 1)),
+            )!!,
+            0.0001,
+        )
     }
 
     @Test

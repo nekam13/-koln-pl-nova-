@@ -217,10 +217,7 @@ object DemoData {
         )
     }
 
-    fun schoolYearEnd(today: LocalDate): String {
-        val year = today.year + if (today.monthValue >= 7) 1 else 0
-        return LocalDate.of(year, 6, 30).toString()
-    }
+    fun schoolYearEnd(today: LocalDate): String = SchoolPeriods.schoolYearEnd(today)
 
     /** Nejbližší pondělí, a když je dnes pondělí, tak středa (stejně jako webový prototyp). */
     fun nextExamDate(today: LocalDate): LocalDate {

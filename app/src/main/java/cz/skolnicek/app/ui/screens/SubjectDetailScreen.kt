@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -77,6 +79,7 @@ internal fun SubjectDetail(
     onDeleteGrade: (Grade) -> Unit,
     onSaveSimulated: (List<SimulatedGrade>) -> Unit,
     onSaveReport: (Int, String) -> Unit,
+    onDeleteReport: (Int) -> Unit,
     onEditAttendance: (AttendanceRecord) -> Unit,
     onPlanAttendance: () -> Unit,
 ) {
@@ -269,7 +272,11 @@ internal fun SubjectDetail(
                             selected = existing?.value.orEmpty(),
                             options = listOf("" to "—") + Grades.values.map { it to it },
                             onSelect = { value ->
-                                if (value.isNotBlank()) onSaveReport(semester, value)
+                                if (value.isBlank()) {
+                                    if (existing != null) onDeleteReport(semester)
+                                } else {
+                                    onSaveReport(semester, value)
+                                }
                             },
                             modifier = Modifier.width(150.dp),
                         )
@@ -340,13 +347,22 @@ private fun GradeRow(grade: Grade, onEdit: () -> Unit) {
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                grade.value + if (grade.star) "*" else "",
-                style = MaterialTheme.typography.titleLarge.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(48.dp),
-            )
+            Row(modifier = Modifier.width(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    grade.value,
+                    style = MaterialTheme.typography.titleLarge.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (grade.star) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = "Oblíbená známka",
+                        modifier = Modifier.padding(start = 2.dp).size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     grade.date.takeIf { it.isNotBlank() }
@@ -422,12 +438,14 @@ private fun AttendanceRecordRow(record: AttendanceRecord, onEdit: () -> Unit) {
 }
 
 @Composable
-internal fun EmptyDetail() {
+internal fun EmptyDetail(onAddSubject: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         EmptyState(
             icon = Icons.AutoMirrored.Rounded.MenuBook,
-            title = "Vyber předmět",
+            title = if (onAddSubject == null) "Vyber předmět" else "Zatím žádný předmět",
             text = "Vlevo je seznam předmětů. Klepnutím otevřeš známky, předvídač a absenci.",
+            actionLabel = if (onAddSubject == null) null else "Přidat první předmět",
+            onAction = onAddSubject,
         )
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.skolnicek.app.MainActivity
@@ -43,6 +44,7 @@ class MainActivitySmokeTest {
         }
         waitForText("Tvůj rozvrh")
         compose.onNodeWithText("Nastavení").performClick()
+        compose.onNodeWithTag("settings-list").performScrollToIndex(0)
         waitForText("Rychlé přepínače")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Synchronizace a záloha"))
         compose.onNodeWithText("Synchronizace a záloha").performSemanticsAction(SemanticsActions.OnClick)
@@ -76,6 +78,7 @@ class MainActivitySmokeTest {
         waitForText("Čeká tě")
 
         compose.onNodeWithText("Nastavení").performClick()
+        compose.onNodeWithTag("settings-list").performScrollToIndex(0)
         waitForText("Rychlé přepínače")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Vzhled a zvonění"))
         compose.onNodeWithText("Vzhled a zvonění").performSemanticsAction(SemanticsActions.OnClick)
@@ -89,6 +92,7 @@ class MainActivitySmokeTest {
     fun deletingDemoDataOpensConfirmationAndClearsSchedule() {
         waitForText("Tvůj rozvrh")
         compose.onNodeWithText("Nastavení").performClick()
+        compose.onNodeWithTag("settings-list").performScrollToIndex(0)
         waitForText("Rychlé přepínače")
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Synchronizace a záloha"))
         compose.onNodeWithText("Synchronizace a záloha").performSemanticsAction(SemanticsActions.OnClick)

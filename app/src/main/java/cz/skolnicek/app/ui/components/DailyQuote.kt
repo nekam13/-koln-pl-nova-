@@ -43,21 +43,31 @@ fun DailyQuoteFooter(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 18.dp, bottom = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
-            .padding(horizontal = 18.dp, vertical = 16.dp)
             .testTag("daily-quote"),
     ) {
         Text(
-            "„${quote.text}“",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            "Citát dne",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
-        Text(
-            "— ${quote.author}$note",
-            style = MaterialTheme.typography.labelMedium,
-            fontStyle = FontStyle.Italic,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                "„${quote.text}“",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                "— ${quote.author}$note",
+                style = MaterialTheme.typography.labelMedium,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
     }
 }

@@ -1,9 +1,13 @@
 package cz.skolnicek.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +36,7 @@ import cz.skolnicek.app.ui.components.ConfirmDialog
 import cz.skolnicek.app.ui.components.DailyQuoteFooter
 import cz.skolnicek.app.ui.components.EmptyState
 import cz.skolnicek.app.ui.components.ExpandableFabMenu
+import cz.skolnicek.app.ui.components.FabScrim
 import cz.skolnicek.app.ui.components.FabMenuAction
 import cz.skolnicek.app.ui.components.ExamCard
 import cz.skolnicek.app.ui.components.HomeworkCard
@@ -64,10 +69,16 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
     var homeworkBeingEdited by remember { mutableStateOf<Homework?>(null) }
     var homeworkDeleteTarget by remember { mutableStateOf<Homework?>(null) }
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fabExpanded) { fabExpanded = false }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag("exams-list"),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxHeight()
+                .widthIn(max = 840.dp)
+                .fillMaxWidth()
+                .testTag("exams-list"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -208,6 +219,7 @@ fun ExamsScreen(ui: UiState, viewModel: MainViewModel) {
         }
 
         if (state.subjects.isNotEmpty()) {
+            if (fabExpanded) FabScrim { fabExpanded = false }
             ExpandableFabMenu(
                 expanded = fabExpanded,
                 onExpandedChange = { fabExpanded = it },

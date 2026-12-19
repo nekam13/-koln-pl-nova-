@@ -3,7 +3,6 @@ package cz.skolnicek.app.data.model
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 object Grades {
@@ -17,15 +16,16 @@ object Grades {
     }
 
     fun weightedAverage(grades: List<Grade>): Double? {
-        if (grades.isEmpty()) return null
-        val weight = grades.sumOf { it.weight }
+        val counted = grades.filterNot { it.star }
+        if (counted.isEmpty()) return null
+        val weight = counted.sumOf { it.weight }
         if (weight <= 0) return null
-        val total = grades.sumOf { gradeNumber(it.value) * it.weight }
+        val total = counted.sumOf { gradeNumber(it.value) * it.weight }
         return (total / weight * 100.0).roundToInt() / 100.0
     }
 
     fun formatAverage(value: Double?): String =
-        value?.let { String.format(Locale.forLanguageTag("cs-CZ"), "%.2f", it) } ?: "—"
+        value?.let { Formatters.decimal(it, 2) } ?: "—"
 
     fun label(value: String): String = if (value.endsWith("-")) "$value (${gradeNumber(value)})" else value
 
@@ -39,7 +39,7 @@ object Grades {
     }
 
     fun simulatedAverage(real: List<Grade>, simulated: List<SimulatedGrade>): Double? =
-        averageOf(real.map { it.value to it.weight } + simulated.map { it.value to it.weight })
+        averageOf(real.filterNot { it.star }.map { it.value to it.weight } + simulated.map { it.value to it.weight })
 
     fun reportValues(): List<String> = values
 
@@ -59,6 +59,7 @@ data class SimulatedGrade(
 enum class TrendPeriod(val label: String) {
     WEEK("Týden"),
     MONTH("Měsíc"),
+    SEMESTER("Pololetí"),
 }
 
 data class TrendBucket(
@@ -82,7 +83,7 @@ object GradeAnalytics {
         }
         return when (period) {
             TrendPeriod.WEEK -> weekly(dated, today)
-            TrendPeriod.MONTH -> monthly(dated, today)
+            TrendPeriod.MONTH, TrendPeriod.SEMESTER -> monthly(dated, today)
         }
     }
 

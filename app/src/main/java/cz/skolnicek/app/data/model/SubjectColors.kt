@@ -25,8 +25,8 @@ object SubjectColors {
         lightContent = hsl(hue, 0.50, 0.24),
         darkContainer = hsl(hue, 0.32, 0.24),
         darkContent = hsl(hue, 0.60, 0.86),
-        lightAccent = hsl(hue, 0.52, 0.42),
-        darkAccent = hsl(hue, 0.58, 0.68),
+        lightAccent = hsl(hue, 0.52, 0.30),
+        darkAccent = hsl(hue, 0.58, 0.80),
     )
 
     fun hsl(hue: Int, saturation: Double, lightness: Double): Int {

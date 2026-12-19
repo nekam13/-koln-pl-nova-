@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -63,7 +65,7 @@ fun AttendanceSummaryBlock(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AttendanceMetric("Odučeno", summary.totalLessons.toString(), Modifier.weight(1f))
             AttendanceMetric("Absence", summary.missed.toString(), Modifier.weight(1f))
-            AttendanceMetric("Procenta", String.format(java.util.Locale.forLanguageTag("cs-CZ"), "%.1f %%", summary.percent), Modifier.weight(1f))
+            AttendanceMetric("Procenta", cz.skolnicek.app.data.model.Formatters.percent(summary.percent), Modifier.weight(1f))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Tag("Pozdní ${summary.late}")
@@ -104,8 +106,8 @@ fun AttendanceHeatmap(
     subjectId: String? = null,
     today: LocalDate = LocalDate.now(),
     days: Int = 30,
-    columns: Int = 6,
-    cellSize: Dp = 42.dp,
+    columns: Int = 5,
+    cellSize: Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
     val cells = remember(state.currentAttendance, state.schedule, state.exceptions, state.holidays, subjectId, today, days) {
@@ -150,6 +152,9 @@ private fun HeatmapCell(day: AttendanceDay, cellSize: Dp, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .size(cellSize)
+            .semantics {
+                contentDescription = "${ScheduleEngine.formattedDate(day.date)} · ${day.status.label}"
+            }
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = container,
@@ -160,7 +165,7 @@ private fun HeatmapCell(day: AttendanceDay, cellSize: Dp, onClick: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(icon, contentDescription = day.status.label, modifier = Modifier.size(13.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
                 day.date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelSmall.tabular(),

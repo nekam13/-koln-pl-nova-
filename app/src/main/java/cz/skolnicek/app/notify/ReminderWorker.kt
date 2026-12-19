@@ -22,8 +22,6 @@ class ReminderWorker(
         const val KEY_DATE = "date"
         const val KEY_LESSON = "lesson"
         const val KEY_EXAM = "exam"
-        const val KEY_TITLE = "title"
-        const val KEY_BODY = "body"
 
         const val TYPE_LESSON = "lesson"
         const val TYPE_EXAM_EVE = "exam-eve"

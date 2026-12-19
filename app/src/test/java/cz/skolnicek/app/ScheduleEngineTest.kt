@@ -1,5 +1,6 @@
 package cz.skolnicek.app
 
+import cz.skolnicek.app.data.model.AppState
 import cz.skolnicek.app.data.model.DayException
 import cz.skolnicek.app.data.model.DemoData
 import cz.skolnicek.app.data.model.Exam
@@ -41,6 +42,18 @@ class ScheduleEngineTest {
         )
         val day = ScheduleEngine.scheduleForDate(state, LocalDate.of(2026, 3, 3))
         assertEquals("Jarní prázdniny", day.holiday?.name)
+    }
+
+    @Test
+    fun `overlapping holiday prefers school vacation over a single state holiday`() {
+        val state = AppState(
+            holidays = listOf(
+                Holiday("Den vzniku samostatného československého státu", "2026-10-28", "2026-10-28"),
+                Holiday("Podzimní prázdniny", "2026-10-29", "2026-10-30"),
+            ),
+        )
+        val day = ScheduleEngine.scheduleForDate(state, LocalDate.parse("2026-10-29"))
+        assertEquals("Podzimní prázdniny", day.holiday?.name)
         assertTrue(day.lessons.isEmpty())
     }
 
@@ -96,7 +109,7 @@ class ScheduleEngineTest {
     }
 
     @Test
-    fun `dropped lesson stays visible and exams do not attach`() {
+    fun `dropped lesson stays visible and exam falls back to another lesson of the subject`() {
         val base = DemoData.create(monday)
         val lesson = base.schedule.first { it.weekday == 1 }
         val state = base.copy(
@@ -109,7 +122,10 @@ class ScheduleEngineTest {
         )
         val resolved = ScheduleEngine.scheduleForDate(state, monday).lessons.first { it.sourceId == lesson.id }
         assertTrue(resolved.dropped)
-        assertNull(ScheduleEngine.attachExams(state, monday).single().lesson)
+        val attached = ScheduleEngine.attachExams(state, monday).single().lesson
+        assertNotNull(attached)
+        assertTrue(attached?.sourceId != lesson.id)
+        assertFalse(attached?.dropped ?: true)
     }
 
     @Test

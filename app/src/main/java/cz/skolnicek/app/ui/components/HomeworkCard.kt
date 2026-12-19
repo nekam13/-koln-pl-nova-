@@ -135,6 +135,11 @@ fun HomeworkCard(
                             Icon(Icons.Rounded.Edit, contentDescription = "Upravit domácí úkol")
                         }
                     }
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Smazat domácí úkol")
+                        }
+                    }
                 }
             }
         }

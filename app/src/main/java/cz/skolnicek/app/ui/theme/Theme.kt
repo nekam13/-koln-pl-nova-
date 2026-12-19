@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cz.skolnicek.app.data.model.Contrast
 import cz.skolnicek.app.data.model.SubjectColors
 import cz.skolnicek.app.data.prefs.AccentChoice
 import cz.skolnicek.app.data.prefs.ThemeMode
@@ -101,71 +102,118 @@ private fun hueOf(color: Int): Int {
     return ((hue + 360) % 360).toInt()
 }
 
-private fun lightScheme(seed: Int) = lightColorScheme(
-    primary = Color(SubjectColors.hsl(hueOf(seed), 0.55, 0.36)),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(SubjectColors.hsl(hueOf(seed), 0.55, 0.90)),
-    onPrimaryContainer = Color(SubjectColors.hsl(hueOf(seed), 0.55, 0.18)),
-    inversePrimary = Color(SubjectColors.hsl(hueOf(seed), 0.45, 0.76)),
-    secondary = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.30, 0.42)),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.30, 0.92)),
-    onSecondaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.35, 0.20)),
-    tertiary = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.34, 0.42)),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.34, 0.92)),
-    onTertiaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.35, 0.20)),
-    background = Color(SubjectColors.hsl(hueOf(seed), 0.24, 0.985)),
-    onBackground = Color(SubjectColors.hsl(hueOf(seed), 0.16, 0.11)),
-    surface = Color(SubjectColors.hsl(hueOf(seed), 0.24, 0.985)),
-    onSurface = Color(SubjectColors.hsl(hueOf(seed), 0.16, 0.11)),
-    surfaceVariant = Color(SubjectColors.hsl(hueOf(seed), 0.18, 0.92)),
-    onSurfaceVariant = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.32)),
-    outline = Color(SubjectColors.hsl(hueOf(seed), 0.08, 0.52)),
-    outlineVariant = Color(SubjectColors.hsl(hueOf(seed), 0.10, 0.82)),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(SubjectColors.hsl(hueOf(seed), 0.20, 0.97)),
-    surfaceContainer = Color(SubjectColors.hsl(hueOf(seed), 0.20, 0.95)),
-    surfaceContainerHigh = Color(SubjectColors.hsl(hueOf(seed), 0.20, 0.93)),
-    surfaceContainerHighest = Color(SubjectColors.hsl(hueOf(seed), 0.20, 0.90)),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-)
+private fun lightScheme(seed: Int): androidx.compose.material3.ColorScheme {
+    val hue = hueOf(seed)
+    val background = SubjectColors.hsl(hue, 0.24, 0.985)
+    val primary = accentTone(hue, 0.55, background, dark = false)
+    val secondary = accentTone(hue + 10, 0.30, background, dark = false)
+    val tertiary = accentTone(hue + 55, 0.34, background, dark = false)
+    val primaryContainer = SubjectColors.hsl(hue, 0.55, 0.90)
+    val secondaryContainer = SubjectColors.hsl(hue + 10, 0.30, 0.92)
+    val tertiaryContainer = SubjectColors.hsl(hue + 55, 0.34, 0.92)
+    val surface = SubjectColors.hsl(hue, 0.24, 0.985)
+    val surfaceVariant = SubjectColors.hsl(hue, 0.18, 0.92)
+    return lightColorScheme(
+        primary = Color(primary),
+        onPrimary = Color(Contrast.readableOn(primary)),
+        primaryContainer = Color(primaryContainer),
+        onPrimaryContainer = Color(Contrast.readableOn(primaryContainer)),
+        inversePrimary = Color(SubjectColors.hsl(hue, 0.45, 0.76)),
+        inverseSurface = Color(SubjectColors.hsl(hue, 0.16, 0.20)),
+        inverseOnSurface = Color(SubjectColors.hsl(hue, 0.10, 0.95)),
+        surfaceTint = Color(primary),
+        surfaceDim = Color(SubjectColors.hsl(hue, 0.20, 0.90)),
+        surfaceBright = Color(SubjectColors.hsl(hue, 0.20, 0.99)),
+        scrim = Color(0xFF000000),
+        secondary = Color(secondary),
+        onSecondary = Color(Contrast.readableOn(secondary)),
+        secondaryContainer = Color(secondaryContainer),
+        onSecondaryContainer = Color(Contrast.readableOn(secondaryContainer)),
+        tertiary = Color(tertiary),
+        onTertiary = Color(Contrast.readableOn(tertiary)),
+        tertiaryContainer = Color(tertiaryContainer),
+        onTertiaryContainer = Color(Contrast.readableOn(tertiaryContainer)),
+        background = Color(background),
+        onBackground = Color(Contrast.readableOn(background)),
+        surface = Color(surface),
+        onSurface = Color(Contrast.readableOn(surface)),
+        surfaceVariant = Color(surfaceVariant),
+        onSurfaceVariant = Color(Contrast.readableOn(surfaceVariant)),
+        outline = Color(SubjectColors.hsl(hue, 0.08, 0.52)),
+        outlineVariant = Color(SubjectColors.hsl(hue, 0.10, 0.82)),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(SubjectColors.hsl(hue, 0.20, 0.97)),
+        surfaceContainer = Color(SubjectColors.hsl(hue, 0.20, 0.95)),
+        surfaceContainerHigh = Color(SubjectColors.hsl(hue, 0.20, 0.93)),
+        surfaceContainerHighest = Color(SubjectColors.hsl(hue, 0.20, 0.90)),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+    )
+}
 
-private fun darkScheme(seed: Int) = darkColorScheme(
-    primary = Color(SubjectColors.hsl(hueOf(seed), 0.55, 0.78)),
-    onPrimary = Color(SubjectColors.hsl(hueOf(seed), 0.55, 0.16)),
-    primaryContainer = Color(SubjectColors.hsl(hueOf(seed), 0.35, 0.28)),
-    onPrimaryContainer = Color(SubjectColors.hsl(hueOf(seed), 0.60, 0.90)),
-    inversePrimary = Color(SubjectColors.hsl(hueOf(seed), 0.45, 0.40)),
-    secondary = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.35, 0.80)),
-    onSecondary = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.40, 0.18)),
-    secondaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.25, 0.28)),
-    onSecondaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 10, 0.35, 0.90)),
-    tertiary = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.40, 0.78)),
-    onTertiary = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.40, 0.18)),
-    tertiaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.25, 0.28)),
-    onTertiaryContainer = Color(SubjectColors.hsl(hueOf(seed) + 55, 0.35, 0.90)),
-    background = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.08)),
-    onBackground = Color(SubjectColors.hsl(hueOf(seed), 0.08, 0.92)),
-    surface = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.08)),
-    onSurface = Color(SubjectColors.hsl(hueOf(seed), 0.08, 0.92)),
-    surfaceVariant = Color(SubjectColors.hsl(hueOf(seed), 0.10, 0.20)),
-    onSurfaceVariant = Color(SubjectColors.hsl(hueOf(seed), 0.08, 0.80)),
-    outline = Color(SubjectColors.hsl(hueOf(seed), 0.06, 0.55)),
-    outlineVariant = Color(SubjectColors.hsl(hueOf(seed), 0.08, 0.28)),
-    surfaceContainerLowest = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.05)),
-    surfaceContainerLow = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.09)),
-    surfaceContainer = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.12)),
-    surfaceContainerHigh = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.16)),
-    surfaceContainerHighest = Color(SubjectColors.hsl(hueOf(seed), 0.12, 0.20)),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-)
+private fun darkScheme(seed: Int): androidx.compose.material3.ColorScheme {
+    val hue = hueOf(seed)
+    val background = SubjectColors.hsl(hue, 0.12, 0.08)
+    val primary = accentTone(hue, 0.55, background, dark = true)
+    val secondary = accentTone(hue + 10, 0.35, background, dark = true)
+    val tertiary = accentTone(hue + 55, 0.40, background, dark = true)
+    val primaryContainer = SubjectColors.hsl(hue, 0.35, 0.28)
+    val secondaryContainer = SubjectColors.hsl(hue + 10, 0.25, 0.28)
+    val tertiaryContainer = SubjectColors.hsl(hue + 55, 0.25, 0.28)
+    val surface = SubjectColors.hsl(hue, 0.12, 0.08)
+    val surfaceVariant = SubjectColors.hsl(hue, 0.10, 0.20)
+    return darkColorScheme(
+        primary = Color(primary),
+        onPrimary = Color(Contrast.readableOn(primary)),
+        primaryContainer = Color(primaryContainer),
+        onPrimaryContainer = Color(Contrast.readableOn(primaryContainer)),
+        inversePrimary = Color(SubjectColors.hsl(hue, 0.45, 0.40)),
+        inverseSurface = Color(SubjectColors.hsl(hue, 0.10, 0.92)),
+        inverseOnSurface = Color(SubjectColors.hsl(hue, 0.12, 0.12)),
+        surfaceTint = Color(primary),
+        surfaceDim = Color(SubjectColors.hsl(hue, 0.12, 0.08)),
+        surfaceBright = Color(SubjectColors.hsl(hue, 0.12, 0.24)),
+        scrim = Color(0xFF000000),
+        secondary = Color(secondary),
+        onSecondary = Color(Contrast.readableOn(secondary)),
+        secondaryContainer = Color(secondaryContainer),
+        onSecondaryContainer = Color(Contrast.readableOn(secondaryContainer)),
+        tertiary = Color(tertiary),
+        onTertiary = Color(Contrast.readableOn(tertiary)),
+        tertiaryContainer = Color(tertiaryContainer),
+        onTertiaryContainer = Color(Contrast.readableOn(tertiaryContainer)),
+        background = Color(background),
+        onBackground = Color(Contrast.readableOn(background)),
+        surface = Color(surface),
+        onSurface = Color(Contrast.readableOn(surface)),
+        surfaceVariant = Color(surfaceVariant),
+        onSurfaceVariant = Color(Contrast.readableOn(surfaceVariant)),
+        outline = Color(SubjectColors.hsl(hue, 0.06, 0.55)),
+        outlineVariant = Color(SubjectColors.hsl(hue, 0.08, 0.28)),
+        surfaceContainerLowest = Color(SubjectColors.hsl(hue, 0.12, 0.05)),
+        surfaceContainerLow = Color(SubjectColors.hsl(hue, 0.12, 0.09)),
+        surfaceContainer = Color(SubjectColors.hsl(hue, 0.12, 0.12)),
+        surfaceContainerHigh = Color(SubjectColors.hsl(hue, 0.12, 0.16)),
+        surfaceContainerHighest = Color(SubjectColors.hsl(hue, 0.12, 0.20)),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+    )
+}
+
+private fun accentTone(hue: Int, saturation: Double, background: Int, dark: Boolean): Int {
+    var lightness = if (dark) 0.78 else 0.36
+    val ink = if (dark) Contrast.DARK_INK else Contrast.LIGHT_INK
+    repeat(80) {
+        val color = SubjectColors.hsl(hue, saturation, lightness)
+        if (Contrast.ratio(color, background) >= 4.5 && Contrast.ratio(ink, color) >= 4.5) return color
+        lightness += if (dark) 0.005 else -0.005
+    }
+    return SubjectColors.hsl(hue, saturation, lightness.coerceIn(0.0, 1.0))
+}
 
 @Composable
 fun isDarkSurface(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f

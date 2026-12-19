@@ -21,9 +21,9 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 - Písemka i domácí úkol se po uložení navážou na zvolenou hodinu předmětu v daný den; pokud zvolená hodina zanikne, použije se první dostupná hodina předmětu. Po vložení známky dostane písemka `gradeId` a zmizí z aktivních.
 - Barva předmětu je hash názvu, ne náhodná.
 - Vzorová data jsou označená v tabulce `demo_markers`. `clearDemoData()` smaže jen označené položky a ponechá uživatelská data. Zvonění se do markerů počítá, ale `demoPresent` se podle něj nevyhodnocuje.
-- Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`.
+- Repository je jediný zdroj pravdy; každá změna zvyšuje `revision` a nastavuje `updatedAt`. `persist()` přepisuje jen tabulky, jejichž data se změnila.
 - Známky, písemky a domácí úkoly nesou `periodId` (`2025/2026-1`). Obrazovky a průměry používají `currentGrades` / `currentExams` / `currentHomework`; starší pololetí zůstávají v `grades` / `exams` / `homework` jako archiv.
-- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 5 s migracemi 1→2 (`periodId`, školní rok), 2→3 (`homework`), 3→4 (`attendance`, `report_grades`, poznámka ke známce, nastavení docházky) a 4→5 (`activities`, kraj v `app_meta`, zdroj volna); staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
+- `SchoolPeriods.normalize()` doplní školní rok, pololetí a datum přelomu. Databáze je verze 6 s migracemi 1→2 (`periodId`, školní rok), 2→3 (`homework`), 3→4 (`attendance`, `report_grades`, poznámka ke známce, nastavení docházky), 4→5 (`activities`, kraj v `app_meta`, zdroj volna) a 5→6 (`springTurnus`); staré záznamy bez `periodId` se při načtení přiřadí aktuálnímu pololetí.
 - Mimoškolní aktivity jsou jen v `activities` a `ScheduleEngine.activitiesForDate`; nikdy nevstupují do `lessonsForDate`, `AttendanceEngine` ani do odučených hodin.
 - `AttendanceStatus.PRESENT` je potvrzená přítomnost. `markDayPresent()` doplní PRESENT jen do hodin, které už skončily a nemají žádný záznam; existující ABSENT/LATE/EARLY nepřepisuje.
 - `CzechCalendar` je offline zdroj svátků a prázdnin. `applyCzechCalendar(region)` nahradí jen záznamy se `source == CzechCalendar.SOURCE`; ruční volno (`source == ""`) zůstává. Jarní prázdniny se řídí turnusem kraje a rotačním pořadím podle roku.
@@ -50,12 +50,12 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 
 ## Testy
 
-`app/src/test` obsahuje 138 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
+`app/src/test` obsahuje 148 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
 
 ## Release a Orion Store
 
 - Veřejný release APK sestavuje a podepisuje CI workflow `.github/workflows/release.yml`; lokálně se release APK nepodepisuje.
-- Workflow se spouští pushnutím tagu `v*` nebo ručně přes `workflow_dispatch`. Nainstaluje JDK 21, Android `platforms;android-37.1` a `build-tools;36.0.0`, spustí `:app:testDebugUnitTest` a `:app:assembleRelease`.
+- Workflow se spouští pushnutím tagu `v*` nebo ručně přes `workflow_dispatch`. Nainstaluje JDK 21, Android `platforms;android-37.1` a `build-tools;36.0.0`, spustí `:app:lintDebug`, `:app:testDebugUnitTest` a `:app:assembleRelease`.
 - Repository secrets pro podpis: `SIGNING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 - Workflow dekóduje keystore do dočasného `skolnicek-release.keystore`, vytvoří dočasný `keystore.properties`, ověří, že tag/input odpovídá `versionName` a že výsledné APK není podepsané debug certifikátem. APK přejmenuje na `skolnicek-<verze>.apk` a přiloží ho k GitHub Release. Keystore, properties i pomocný release body vždy smaže přes `if: always()`.
 - Před vydáním zvyš `versionCode` a `versionName` v `app/build.gradle.kts`, aktualizuj `RELEASE_NOTES_<verze>.md`, screenshoty a metadata. Workflow odmítne tag, jehož verze neodpovídá `versionName`.

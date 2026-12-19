@@ -40,11 +40,9 @@ object BackupCodec {
     fun validateState(state: AppState): List<String> {
         val errors = mutableListOf<String>()
         if (state.version != 1) errors += "Nepodporovaná verze dat (${state.version})."
+        errors += uniqueErrors(state)
         if (state.subjects.any { it.id.isBlank() || it.name.isBlank() || it.abbr.isBlank() }) {
             errors += "Předmět musí mít ID, název i zkratku."
-        }
-        if (state.subjects.map { it.id }.toSet().size != state.subjects.size) {
-            errors += "Některé předměty mají stejné ID."
         }
         val subjectIds = state.subjects.map { it.id }.toSet()
         if (state.schedule.any { it.id.isBlank() }) errors += "Hodina v rozvrhu nemá ID."
@@ -120,12 +118,32 @@ object BackupCodec {
                 }
             }
         }
-        if (state.settings.bells.any { it.slot !in 0..9 || !isTime(it.start) || !isTime(it.end) || it.start >= it.end }) {
-            errors += "Zvonění má neplatný čas."
-        }
         if (!isIsoDate(state.settings.schoolYearEnd)) errors += "Konec školního roku není platné datum."
-        if (state.settings.notifications.lessonLead !in 0..60) errors += "Předstih upozornění musí být 0 až 60 minut."
-        if (state.settings.notifications.testReminderHour !in 0..23) errors += "Hodina připomínky písemky musí být 0 až 23."
+        return errors
+    }
+
+    /** Duplicitní ID a klíče, které by při REPLACE zápisu tiše přepsaly data. */
+    fun uniqueErrors(state: AppState): List<String> {
+        val errors = mutableListOf<String>()
+        fun duplicates(label: String, keys: List<Any>) {
+            if (keys.toSet().size != keys.size) errors += "$label mají stejné ID."
+        }
+        duplicates("Některé předměty", state.subjects.map { it.id })
+        duplicates("Některé hodiny rozvrhu", state.schedule.map { it.id })
+        if (state.schedule.map { it.weekday to it.slot }.toSet().size != state.schedule.size) {
+            errors += "Dvě hodiny mají stejný den a slot."
+        }
+        duplicates("Některé známky", state.grades.map { it.id })
+        duplicates("Některé písemky", state.exams.map { it.id })
+        duplicates("Některé domácí úkoly", state.homework.map { it.id })
+        duplicates("Některé absence", state.attendance.map { it.id })
+        duplicates("Některé výsledné známky", state.reportGrades.map { it.id })
+        if (state.reportGrades.map { it.subjectId to it.semester }.toSet().size != state.reportGrades.size) {
+            errors += "Předmět má více výsledných známek ve stejném pololetí."
+        }
+        duplicates("Některé aktivity", state.activities.map { it.id })
+        duplicates("Některá zvonění", state.settings.bells.map { it.slot })
+        duplicates("Některá suplování", state.exceptions.map { it.date })
         return errors
     }
 
@@ -145,11 +163,9 @@ object BackupCodec {
         if (state.version != 1) errors += "Nepodporovaná verze dat (${state.version})."
         if (state.subjects.isEmpty()) errors += "Soubor neobsahuje žádné předměty."
         if (state.schedule.isEmpty()) errors += "Soubor neobsahuje žádné hodiny rozvrhu."
+        errors += uniqueErrors(state)
         if (state.subjects.any { it.id.isBlank() || it.name.isBlank() || it.abbr.isBlank() }) {
             errors += "Předmět musí mít ID, název i zkratku."
-        }
-        if (state.subjects.map { it.id }.toSet().size != state.subjects.size) {
-            errors += "Některé předměty mají stejné ID."
         }
         val subjectIds = state.subjects.map { it.id }.toSet()
         if (state.schedule.any { it.id.isBlank() }) errors += "Hodina v rozvrhu nemá ID."
