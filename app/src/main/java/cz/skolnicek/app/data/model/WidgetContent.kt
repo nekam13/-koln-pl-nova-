@@ -36,9 +36,11 @@ data class DayWidgetContent(
     val activities: List<WidgetActivityRow>,
     val extra: List<String>,
     val lessonCount: Int,
+    val emptyTitle: String? = null,
+    val nextSchoolDetail: String? = null,
 )
 
-enum class CompactKind { CURRENT, NEXT, NEXT_DAY, HOLIDAY, EMPTY }
+enum class CompactKind { CURRENT, NEXT, NEXT_DAY, WEEKEND, HOLIDAY, EMPTY }
 
 data class CompactWidgetContent(
     val kind: CompactKind,
@@ -57,6 +59,13 @@ object WidgetContentBuilder {
         val label: String,
     )
 
+    fun compactSafe(state: AppState, now: LocalDateTime): CompactWidgetContent =
+        try {
+            compact(state, now)
+        } catch (_: Exception) {
+            compactFallback(now)
+        }
+
     fun compact(state: AppState, now: LocalDateTime): CompactWidgetContent {
         val today = now.toLocalDate()
         val schedule = ScheduleEngine.scheduleForDate(state, today)
@@ -68,7 +77,19 @@ object WidgetContentBuilder {
                 eyebrow = "Volno",
                 title = holiday.name,
                 time = ScheduleEngine.formattedDateDayMonth(today),
-                detail = nextDayDetail(state, next),
+                detail = nextSchoolDetail(state, next),
+                notices = noticesForDate(state, next).take(2),
+            )
+        }
+
+        if (ScheduleEngine.isWeekend(today)) {
+            val next = nextSchoolDay(state, today.plusDays(1))
+            return CompactWidgetContent(
+                kind = CompactKind.WEEKEND,
+                eyebrow = "Víkend",
+                title = "Bez výuky",
+                time = "${ScheduleEngine.shortDay(today.dayOfWeek.value)} ${ScheduleEngine.formattedDateDayMonth(today)}",
+                detail = nextSchoolDetail(state, next),
                 notices = noticesForDate(state, next).take(2),
             )
         }
@@ -95,6 +116,13 @@ object WidgetContentBuilder {
             notices = noticesForDate(state, nextDate).take(2),
         )
     }
+
+    fun daySafe(state: AppState, date: LocalDate): DayWidgetContent =
+        try {
+            day(state, date)
+        } catch (_: Exception) {
+            dayFallback(date)
+        }
 
     fun day(state: AppState, date: LocalDate): DayWidgetContent {
         val schedule = ScheduleEngine.scheduleForDate(state, date)
@@ -124,6 +152,8 @@ object WidgetContentBuilder {
 
         val extra = allExams.filter { it.id !in attachedExamIds }.map { "Písemka: ${it.title}" } +
             allHomework.filter { it.id !in attachedHomeworkIds }.map { "DÚ: ${it.title}" }
+        val noSchool = schedule.holiday != null || lessons.isEmpty()
+        val next = if (noSchool) nextSchoolDay(state, date.plusDays(1)) else null
 
         return DayWidgetContent(
             date = date,
@@ -135,6 +165,41 @@ object WidgetContentBuilder {
             },
             extra = extra,
             lessonCount = schedule.lessons.count { !it.dropped },
+            emptyTitle = when {
+                schedule.holiday != null -> null
+                ScheduleEngine.isWeekend(date) -> "Víkend"
+                lessons.isEmpty() -> "Bez výuky"
+                else -> null
+            },
+            nextSchoolDetail = next?.let { nextSchoolDetail(state, it) },
+        )
+    }
+
+    fun compactFallback(now: LocalDateTime): CompactWidgetContent {
+        val today = now.toLocalDate()
+        val weekend = ScheduleEngine.isWeekend(today)
+        return CompactWidgetContent(
+            kind = if (weekend) CompactKind.WEEKEND else CompactKind.EMPTY,
+            eyebrow = if (weekend) "Víkend" else "Bez výuky",
+            title = if (weekend) "Bez výuky" else "Data nejsou dostupná",
+            time = "${ScheduleEngine.shortDay(today.dayOfWeek.value)} ${ScheduleEngine.formattedDateDayMonth(today)}",
+            detail = "Otevři Školníček pro obnovení dat.",
+            notices = emptyList(),
+        )
+    }
+
+    fun dayFallback(date: LocalDate): DayWidgetContent {
+        val weekend = ScheduleEngine.isWeekend(date)
+        return DayWidgetContent(
+            date = date,
+            label = dayLabel(date),
+            holidayName = null,
+            lessons = emptyList(),
+            activities = emptyList(),
+            extra = emptyList(),
+            lessonCount = 0,
+            emptyTitle = if (weekend) "Víkend" else "Bez výuky",
+            nextSchoolDetail = "Otevři Školníček pro obnovení dat.",
         )
     }
 
@@ -214,6 +279,9 @@ object WidgetContentBuilder {
         val first = lessons.minByOrNull { ScheduleEngine.minutesOfDay(it.start) } ?: return "Bez výuky"
         return "První: ${state.subjectName(first.subjectId)} · ${first.start}"
     }
+
+    private fun nextSchoolDetail(state: AppState, date: LocalDate): String =
+        "Další školní den: ${dayLabel(date)} · ${nextDayDetail(state, date)}"
 
     private fun lessonCountText(state: AppState, date: LocalDate): String {
         val count = ScheduleEngine.lessonsForDate(state, date).count { !it.dropped }

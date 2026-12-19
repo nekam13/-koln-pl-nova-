@@ -37,8 +37,7 @@ import java.time.LocalDate
 
 class DayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = WidgetRepository.state(context)
-        val content = WidgetContentBuilder.day(state, LocalDate.now())
+        val content = WidgetContentBuilder.daySafe(WidgetRepository.state(context), LocalDate.now())
         provideContent {
             GlanceTheme {
                 DayBody(content)
@@ -73,7 +72,12 @@ private fun DayBody(content: DayWidgetContent) {
                     maxLines = 1,
                 )
                 Text(
-                    "${content.lessonCount} ${lessonWord(content.lessonCount)}",
+                    when {
+                        content.lessonCount > 0 -> "${content.lessonCount} ${lessonWord(content.lessonCount)}"
+                        content.holidayName != null -> "Volno"
+                        content.emptyTitle != null -> content.emptyTitle
+                        else -> "Bez výuky"
+                    },
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurfaceVariant,
                         fontSize = 11.sp,
@@ -122,22 +126,49 @@ private fun DayBody(content: DayWidgetContent) {
                                 fontSize = 14.sp,
                             ),
                         )
+                        content.nextSchoolDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            Text(
+                                detail,
+                                modifier = GlanceModifier.padding(top = 4.dp),
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.onTertiaryContainer,
+                                    fontSize = 11.sp,
+                                ),
+                                maxLines = 2,
+                            )
+                        }
                     }
                 }
             } else if (content.lessons.isEmpty()) {
                 item {
-                    Text(
-                        "Dnes žádné vyučování.",
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 13.sp,
-                        ),
-                    )
+                    Column {
+                        Text(
+                            content.emptyTitle ?: "Dnes žádné vyučování.",
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        content.nextSchoolDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            Text(
+                                detail,
+                                modifier = GlanceModifier.padding(top = 3.dp),
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                ),
+                                maxLines = 2,
+                            )
+                        }
+                    }
                 }
             }
 
-            items(content.lessons.size) { index ->
-                LessonRow(content.lessons[index])
+            if (content.lessons.isNotEmpty()) {
+                items(content.lessons.size) { index ->
+                    LessonRow(content.lessons[index])
+                }
             }
 
             if (content.activities.isNotEmpty()) {

@@ -17,6 +17,8 @@ import java.time.LocalDate
 class WidgetContentTest {
 
     private val monday = LocalDate.of(2026, 3, 2)
+    private val saturday = LocalDate.of(2026, 3, 7)
+    private val sunday = LocalDate.of(2026, 3, 8)
     private val base = DemoData.create(monday)
 
     @Test
@@ -53,7 +55,66 @@ class WidgetContentTest {
         val content = WidgetContentBuilder.compact(state, monday.atTime(9, 0))
         assertEquals(CompactKind.HOLIDAY, content.kind)
         assertEquals("Podzimní prázdniny", content.title)
-        assertTrue(content.title.isNotBlank())
+        assertTrue(content.detail.startsWith("Další školní den: Úterý"))
+    }
+
+    @Test
+    fun `compact widget shows a weekend state and the next school day`() {
+        val saturdayContent = WidgetContentBuilder.compact(base, saturday.atTime(10, 0))
+        assertEquals(CompactKind.WEEKEND, saturdayContent.kind)
+        assertEquals("Víkend", saturdayContent.eyebrow)
+        assertEquals("Bez výuky", saturdayContent.title)
+        assertTrue(saturdayContent.detail.startsWith("Další školní den: Pondělí"))
+        assertTrue(saturdayContent.detail.contains("První: Matematika"))
+
+        val sundayContent = WidgetContentBuilder.compact(base, sunday.atTime(18, 0))
+        assertEquals(CompactKind.WEEKEND, sundayContent.kind)
+        assertTrue(sundayContent.detail.startsWith("Další školní den: Pondělí"))
+    }
+
+    @Test
+    fun `day widget shows a concrete weekend state instead of an empty loading state`() {
+        val day = WidgetContentBuilder.day(base, saturday)
+        assertEquals(0, day.lessonCount)
+        assertTrue(day.lessons.isEmpty())
+        assertEquals("Víkend", day.emptyTitle)
+        assertTrue(day.nextSchoolDetail.orEmpty().startsWith("Další školní den: Pondělí"))
+    }
+
+    @Test
+    fun `day widget shows the next school day during a holiday`() {
+        val holiday = Holiday("Podzimní prázdniny", monday.toString(), monday.toString())
+        val state = base.copy(holidays = base.holidays + holiday)
+        val day = WidgetContentBuilder.day(state, monday)
+        assertEquals("Podzimní prázdniny", day.holidayName)
+        assertTrue(day.lessons.isEmpty())
+        assertTrue(day.nextSchoolDetail.orEmpty().startsWith("Další školní den: Úterý"))
+    }
+
+    @Test
+    fun `widgets stay concrete when the schedule is empty`() {
+        val empty = DemoData.emptyState(monday)
+        val compact = WidgetContentBuilder.compactSafe(empty, monday.atTime(9, 0))
+        assertEquals(CompactKind.NEXT_DAY, compact.kind)
+        assertEquals("Bez výuky", compact.time)
+        assertEquals("Bez výuky", compact.detail)
+
+        val day = WidgetContentBuilder.daySafe(empty, monday)
+        assertEquals(0, day.lessonCount)
+        assertTrue(day.emptyTitle == "Bez výuky")
+        assertTrue(day.nextSchoolDetail.orEmpty().startsWith("Další školní den: Úterý"))
+    }
+
+    @Test
+    fun `fallback widget content is never a loading state`() {
+        val compact = WidgetContentBuilder.compactFallback(saturday.atTime(10, 0))
+        assertEquals(CompactKind.WEEKEND, compact.kind)
+        assertEquals("Bez výuky", compact.title)
+        assertTrue(compact.detail.isNotBlank())
+
+        val day = WidgetContentBuilder.dayFallback(saturday)
+        assertEquals("Víkend", day.emptyTitle)
+        assertTrue(day.nextSchoolDetail.orEmpty().isNotBlank())
     }
 
     @Test

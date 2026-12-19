@@ -36,8 +36,7 @@ import java.time.LocalDateTime
 
 class CompactWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = WidgetRepository.state(context)
-        val content = WidgetContentBuilder.compact(state, LocalDateTime.now())
+        val content = WidgetContentBuilder.compactSafe(WidgetRepository.state(context), LocalDateTime.now())
         provideContent {
             GlanceTheme {
                 CompactBody(content)
@@ -55,7 +54,7 @@ private fun CompactBody(content: CompactWidgetContent) {
     val accent = when (content.kind) {
         CompactKind.CURRENT -> GlanceTheme.colors.primary
         CompactKind.NEXT -> GlanceTheme.colors.secondary
-        CompactKind.HOLIDAY -> GlanceTheme.colors.tertiary
+        CompactKind.HOLIDAY, CompactKind.WEEKEND -> GlanceTheme.colors.tertiary
         CompactKind.NEXT_DAY, CompactKind.EMPTY -> GlanceTheme.colors.outline
     }
     Column(
