@@ -173,7 +173,7 @@ Lokální build bez `keystore.properties` použije debug podpis jen pro vývoj. 
 
 ## Testy
 
-- 133 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
+- 138 JVM a Robolectric testů: výpočty známek a simulovaný průměr, barvy předmětů, rozvrh a suplování, zálohy, vzorová data, domácí úkoly, docházka, doporučování učitelů a místností, trendy známek, Room repository přes Robolectric, Compose smoke testy obrazovek a generování screenshotů.
 - Testy pokrývají import webového JSON, mazání vzorových dat, vazbu písemek a úkolů na hodiny, výběr konkrétní hodiny, chování při volnu, turnusy jarních prázdnin, výběr citátu dne a obsah obou widgetů.
 
 ## Orion Store

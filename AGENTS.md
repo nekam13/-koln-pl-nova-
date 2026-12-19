@@ -50,7 +50,7 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 
 ## Testy
 
-`app/src/test` obsahuje 133 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
+`app/src/test` obsahuje 138 JVM testů, Robolectric repository testy a Compose smoke testy (včetně `MainActivity`). Při změně modelu nebo repository spusť celou sadu. `ScreenshotTest` generuje reálné screenshoty do `app/build/screenshots`; po změně UI je zkopíruj do `assets/screenshots/`.
 
 ## Release a Orion Store
 

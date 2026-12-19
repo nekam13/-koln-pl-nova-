@@ -18,8 +18,8 @@ Tento dokument obsahuje vše, co Orion Store potřebuje k zařazení aplikace a 
 | APK asset | `skolnicek-1.0.6.apk` |
 | Release keyword | `skolnicek` |
 | Velikost APK | 3,1 MB |
-| APK SHA-256 | `aff3b40abeaa4c078e4e04c170f3728bc51f929e07437357ec07709614808512` |
-| Podpis SHA-256 | `2e08e623fa0a38554f046c3ddecab8491a6a628731a319d0a12f9a08962a252d` (debug podpis v tomto prostředí; release klíč z `keystore.properties` jej nahradí) |
+| APK SHA-256 | `dc4574c99508a3989195917c44e0e0c7e3a2c16d06339f8a6f32f5b30c32c3f3` |
+| Podpis SHA-256 | `c4accfd61bd131f44e6fbaa42d9639b60862dca7d9393b6fb8d9c1b24b5ed7e0` (release klíč z GitHub Actions secrets) |
 | Internet permission | ne (čistě offline) |
 
 ## Katalogový záznam
