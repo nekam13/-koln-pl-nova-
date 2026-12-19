@@ -152,13 +152,13 @@ JSON záloha je kompatibilní s webovým prototypem. Obsahuje `version`, `subjec
 
 ## Sestavení
 
-Požadavky: JDK 17 nebo 21, Android SDK s platformou 37.1 a build-tools 37.0, Gradle 9.9.4.
+Požadavky: JDK 17 nebo 21, Android SDK s platformou 37.1 a build-tools 36.0.0, Gradle 9.9.4.
 
 ```sh
 # debug APK
 ./gradlew :app:assembleDebug
 
-# release APK (podepsaný, pokud existuje keystore.properties)
+# lokální ověření release buildu (bez keystore.properties použije debug podpis)
 ./gradlew :app:assembleRelease
 
 # unit testy a Compose smoke testy
@@ -167,7 +167,9 @@ Požadavky: JDK 17 nebo 21, Android SDK s platformou 37.1 a build-tools 37.0, Gr
 
 Výstup: `app/build/outputs/apk/release/app-release.apk`.
 
-Release podpis se čte z `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Bez tohoto souboru se použije debug podpis. Soubor ani keystore nejsou v repozitáři.
+Veřejný release APK se už nesestavuje ručně. Push tagu `v*` spustí GitHub Actions workflow [`.github/workflows/release.yml`](.github/workflows/release.yml), který z repository secrets (`SIGNING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) připraví release keystore, spustí testy a `:app:assembleRelease`, APK podepíše release klíčem a přiloží ho jako `skolnicek-<verze>.apk` k GitHub Release. Dočasný keystore i `keystore.properties` workflow vždy smaže.
+
+Lokální build bez `keystore.properties` použije debug podpis jen pro vývoj. Soubor ani keystore nejsou v repozitáři a `.gitignore` kryje `*.keystore`, `*.jks` i `keystore.properties`.
 
 ## Testy
 

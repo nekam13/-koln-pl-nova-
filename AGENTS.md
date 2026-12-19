@@ -54,7 +54,14 @@ Wrapper `./gradlew` používá Gradle 9.9.4. V tomto prostředí je spolehlivěj
 
 ## Release a Orion Store
 
-- Release tag `v1.0.6`, asset `skolnicek-1.0.6.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
+- Veřejný release APK sestavuje a podepisuje CI workflow `.github/workflows/release.yml`; lokálně se release APK nepodepisuje.
+- Workflow se spouští pushnutím tagu `v*` nebo ručně přes `workflow_dispatch`. Nainstaluje JDK 21, Android `platforms;android-37.1` a `build-tools;36.0.0`, spustí `:app:testDebugUnitTest` a `:app:assembleRelease`.
+- Repository secrets pro podpis: `SIGNING_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+- Workflow dekóduje keystore do dočasného `skolnicek-release.keystore`, vytvoří dočasný `keystore.properties`, ověří, že tag/input odpovídá `versionName` a že výsledné APK není podepsané debug certifikátem. APK přejmenuje na `skolnicek-<verze>.apk` a přiloží ho k GitHub Release. Keystore, properties i pomocný release body vždy smaže přes `if: always()`.
+- Před vydáním zvyš `versionCode` a `versionName` v `app/build.gradle.kts`, aktualizuj `RELEASE_NOTES_<verze>.md`, screenshoty a metadata. Workflow odmítne tag, jehož verze neodpovídá `versionName`.
+- Vydání se provádí pushnutím tagu, např. `git tag -a v1.0.7 -m "Školníček 1.0.7" && git push origin v1.0.7`.
+- `.gitignore` musí vždy obsahovat `*.keystore`, `*.jks` a `keystore.properties`; žádný klíč ani properties se nesmí commitnout.
+- Lokální build bez `keystore.properties` používá debug podpis jen pro vývoj a testování, nikdy pro publikaci.
+- Release tag má tvar `v<verze>` a asset `skolnicek-<verze>.apk` (musí obsahovat `skolnicek` kvůli `releaseKeyword`).
 - Katalogový záznam je `orion-store.json`, postup a ověření v `docs/ORION_STORE.md`.
 - Ikona `assets/icon-512.png`, screenshoty `assets/screenshots/`, promo `assets/feature-graphic.png`.
-- APK je univerzální, podepsané release klíčem z `keystore.properties`; bez souboru se použije debug podpis, což pro publikaci nestačí.

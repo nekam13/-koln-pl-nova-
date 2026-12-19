@@ -13,6 +13,8 @@ captures/
 
 # lokální podpis a SDK
 keystore/
+*.keystore
+*.jks
 keystore.properties
 .kotlin/
 

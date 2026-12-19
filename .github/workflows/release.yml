@@ -1,0 +1,194 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Verze bez předpony v (nepovinné; výchozí je versionName v app/build.gradle.kts)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Resolve version
+        id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          GRADLE_VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' app/build.gradle.kts)
+          GRADLE_CODE=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\)/\1/p' app/build.gradle.kts)
+          if [ -z "$GRADLE_VERSION" ] || [ -z "$GRADLE_CODE" ]; then
+            echo "::error::Nepodařilo se přečíst versionName/versionCode z app/build.gradle.kts."
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ -n "$DISPATCH_VERSION" ]; then
+              VERSION="${DISPATCH_VERSION#v}"
+            else
+              VERSION="$GRADLE_VERSION"
+            fi
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Neplatná verze '$VERSION'. Očekávám například 1.0.7."
+            exit 1
+          fi
+
+          if [ "$GRADLE_VERSION" != "$VERSION" ]; then
+            echo "::error::Verze '$VERSION' neodpovídá versionName '$GRADLE_VERSION' v app/build.gradle.kts."
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="v$VERSION"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$GRADLE_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Verze: $VERSION ($GRADLE_CODE), tag: $TAG"
+
+      - name: Decode signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          for name in SIGNING_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Chybí repository secret $name."
+              exit 1
+            fi
+          done
+
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > skolnicek-release.keystore
+          test -s skolnicek-release.keystore
+
+          {
+            printf 'storeFile=skolnicek-release.keystore\n'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --no-build-cache --stacktrace
+
+      - name: Rename APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          SOURCE_APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$SOURCE_APK"
+          cp "$SOURCE_APK" "skolnicek-${VERSION}.apk"
+
+      - name: Verify APK signing and version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+
+          APK="skolnicek-${VERSION}.apk"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+          BUILD_TOOLS=$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/aapt2"
+
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          case "$CERTS" in
+            *"CN=Android Debug"*)
+              echo "::error::APK je podepsané debug klíčem. Zkontroluj signing secrets."
+              exit 1
+              ;;
+          esac
+
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK")
+          printf '%s\n' "$BADGING" | sed -n '1,4p'
+          case "$BADGING" in
+            *"package: name='cz.skolnicek.app' versionCode='${VERSION_CODE}' versionName='${VERSION}'"*) ;;
+            *)
+              echo "::error::Metadata APK nesouhlasí s verzí ${VERSION} (${VERSION_CODE})."
+              exit 1
+              ;;
+          esac
+
+          printf '%s\n' "$CERTS"
+          sha256sum "$APK"
+
+      - name: Prepare release body
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'Toto vydání připravil AI agent (OpenHands) jménem správce repozitáře.\n\n'
+            if [ -f "RELEASE_NOTES_${VERSION}.md" ]; then
+              cat "RELEASE_NOTES_${VERSION}.md"
+            else
+              printf '# Školníček %s\n\nAPK sestavené z tagu %s.\n' "$VERSION" "$TAG"
+            fi
+          } > release-body.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Školníček ${{ steps.version.outputs.version }}
+          body_path: release-body.md
+          files: skolnicek-${{ steps.version.outputs.version }}.apk
+          fail_on_unmatched_files: true
+          make_latest: true
+
+      - name: Remove signing files
+        if: always()
+        run: |
+          rm -f skolnicek-release.keystore keystore.properties release-body.md

@@ -66,6 +66,10 @@ Soubor [`orion-store.json`](../orion-store.json) je hotový objekt pro `apps.jso
 - Ikona a screenshoty jsou dostupné přes HTTPS a veřejné.
 - Aplikace neobsahuje trackery a nevyžaduje účet.
 
+## Podepisování v GitHub Actions
+
+Veřejný release APK sestavuje workflow `.github/workflows/release.yml` při pushnutí tagu `v*` nebo ručním spuštění. Z repository secrets dekóduje `SIGNING_KEYSTORE_BASE64` do dočasného `skolnicek-release.keystore`, vytvoří `keystore.properties`, spustí testy a `:app:assembleRelease`, ověří, že APK není podepsané debug klíčem, a přiloží `skolnicek-<verze>.apk` k release. Dočasné soubory se na konci vždy smažou. Tag musí odpovídat `versionName` v `app/build.gradle.kts`.
+
 ## Ověření APK
 
 ```sh
