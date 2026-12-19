@@ -1,6 +1,7 @@
 package cz.skolnicek.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -505,7 +507,7 @@ private fun SummaryPager(
 ) {
     val pageCount = if (attendanceSummary != null) 2 else 1
     val pagerState = rememberPagerState(pageCount = { pageCount })
-    Column {
+    Column(Modifier.animateContentSize()) {
         HorizontalPager(
             state = pagerState,
             pageSpacing = 12.dp,
@@ -522,9 +524,14 @@ private fun SummaryPager(
                     filterSubjectId = filterSubjectId,
                     onFilterChange = onFilterChange,
                     buckets = buckets,
+                    modifier = Modifier.heightIn(min = 360.dp),
                 )
             } else {
-                AttendanceOverviewCard(state = state, summary = attendanceSummary)
+                AttendanceOverviewCard(
+                    state = state,
+                    summary = attendanceSummary,
+                    modifier = Modifier.heightIn(min = 360.dp),
+                )
             }
         }
         if (pageCount > 1) {
@@ -548,8 +555,12 @@ private fun GradeTrendCard(
     filterSubjectId: String?,
     onFilterChange: (String?) -> Unit,
     buckets: List<TrendBucket>,
+    modifier: Modifier = Modifier,
 ) {
-    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    SectionCard(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Insights, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
@@ -618,8 +629,12 @@ private fun GradeTrendCard(
 private fun AttendanceOverviewCard(
     state: AppState,
     summary: AttendanceSummary?,
+    modifier: Modifier = Modifier,
 ) {
-    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    SectionCard(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
@@ -642,8 +657,8 @@ private fun AttendanceOverviewCard(
                 state = state,
                 today = LocalDate.now(),
                 days = 30,
-                columns = 5,
-                cellSize = 48.dp,
+                columns = 6,
+                cellSize = 40.dp,
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
@@ -683,7 +698,7 @@ private fun AddSubjectCard(onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
@@ -733,7 +748,7 @@ private fun SubjectSummaryCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
