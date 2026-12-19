@@ -32,7 +32,8 @@
 - `:app:testDebugUnitTest` – 153 testů, 0 selhání (JVM, Robolectric, Compose i screenshoty).
 - `legacy-web/tests/model.test.js` – 8 testů modelu a kompatibility zálohy prošlo.
 - `:app:assembleRelease` – univerzální APK `skolnicek-1.0.7.apk` (3,1 MB).
-- SHA-256: `a3cdad2041ad5e879b3a3ff64ef47274cd2bf0495ed02837872e2cea2ab51e0b` (lokální build; CI release podepisuje release klíčem).
+- SHA-256 vydaného APK: `412487259b099da088d96323c850318c0fc871d08c7e086824435ec2eb5e4bcd`.
+- SHA-256 lokálního vývojového buildu: `a3cdad2041ad5e879b3a3ff64ef47274cd2bf0495ed02837872e2cea2ab51e0b` (jiný podpis).
 
 ## Instalace
 
